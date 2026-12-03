@@ -89,6 +89,17 @@ export function registrarProblematicos(app: FastifyInstance, servico: Problemati
     return { ok: true, reiniciados: servico.acoes.reiniciarAvisosCancelamento() };
   });
 
+  // Reenvio: só os avisos enviados a partir de `desde`. Rota própria para que um PCP sem ela responda 404 em vez de reiniciar tudo.
+  app.post("/api/problematicos/automacao/cancelamentos/reabrir", async (request, reply) => {
+    if (!automacaoOk(request, reply)) return reply;
+    return tratar(reply, () => {
+      const desde = (request.body as { desde?: unknown } | null | undefined)?.desde;
+      const quando = typeof desde === "string" ? new Date(desde) : new Date(Number.NaN);
+      if (Number.isNaN(quando.getTime())) throw new ErroProblematicos("Informe 'desde' como data e hora ISO, ex.: 2026-12-03T13:00:00Z.");
+      return { ok: true, reabertos: servico.acoes.reabrirAvisosCancelamentoDesde(quando) };
+    });
+  });
+
   // Reservar ANTES de enviar: só uma execução do n8n consegue; as outras recebem 409 e pulam o item.
   app.post("/api/problematicos/automacao/cancelamentos/:id/reservar", async (request, reply) => {
     if (!automacaoOk(request, reply)) return reply;

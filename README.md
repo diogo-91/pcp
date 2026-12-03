@@ -201,6 +201,7 @@ Defina `AUTOMACAO_TOKEN` (16+ caracteres) no servidor; sem ele as rotas ficam de
 | `POST /api/problematicos/automacao/cancelamentos/:id/reservar` | Reserva o aviso **antes** de enviar. Só uma execução consegue (200); se já foi avisado ou outra execução está enviando, responde 409 e o n8n pula o item. A reserva vence em 10 minutos se o n8n cair. |
 | `POST /api/problematicos/automacao/cancelamentos/:id/liberar` | O envio falhou: devolve o aviso para a fila. |
 | `POST /api/problematicos/automacao/cancelamentos/:id/avisado` | Confirma que o aviso foi enviado: o item sai da fila. Pode ser repetido sem erro. |
+| `POST /api/problematicos/automacao/cancelamentos/reabrir` | Reenvio: com `{ "desde": "2026-12-03T03:00:00Z" }` no corpo, volta para a fila os avisos enviados a partir dessa hora (UTC). Sem `desde` válido responde 400 e não muda nada. O fluxo do n8n chama esta rota só pelo gatilho **Reenviar (manual)**. |
 
 Se a decisão for desfeita e refeita depois do aviso, o item volta para a fila (avisa de novo). Devoluções marcadas como Perdido não entram. Se o mesmo número de pedido tiver mais de um registro de devolução, o financeiro recebe um aviso só.
 

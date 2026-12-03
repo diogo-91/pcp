@@ -546,3 +546,32 @@ test("automação: reiniciar volta todos os cancelamentos para 'não enviado' (u
   assert.equal(r.reiniciados, 1);
   assert.equal(((await app.inject({ method: "GET", url: base, headers: cab })).json() as { itens: unknown[] }).itens.length, 1, "voltou para a fila");
 });
+
+test("automação: reabrir volta para a fila só os avisos enviados a partir de 'desde', para reenviar", async () => {
+  const { app, db } = await montar("", "", 25_000, "codigo-da-automacao-123");
+  const cab = { "x-automacao-token": "codigo-da-automacao-123" };
+  const base = "/api/problematicos/automacao/cancelamentos";
+  const avisado = async (pedido: number, em: string) => {
+    const id = ((await app.inject({ method: "POST", url: "/api/problematicos/devolucoes", payload: { numeroPedido: pedido, formaPagamento: "Pix", valor: 10 } })).json() as { id: number }).id;
+    await app.inject({ method: "PUT", url: `/api/problematicos/devolucoes/${id}/acoes`, payload: { decisao: "CANCELAR" } });
+    await app.inject({ method: "POST", url: `${base}/${id}/reservar`, headers: cab });
+    await app.inject({ method: "POST", url: `${base}/${id}/avisado`, headers: cab });
+    db.prepare("UPDATE pcp_devolucao_acao SET cancelamento_avisado_em = ? WHERE devolucao_id = ?").run(em, id);
+    return id;
+  };
+  const fila = async () => ((await app.inject({ method: "GET", url: base, headers: cab })).json() as { itens: Array<{ id: number }> }).itens.map((i) => i.id);
+  await avisado(1744, "2026-11-11T15:00:00.000Z");
+  const recente = await avisado(1750, "2026-11-11T17:00:00.000Z");
+  assert.deepEqual(await fila(), []);
+
+  const reabrir = (payload?: unknown, headers: Record<string, string> = cab) => app.inject({ method: "POST", url: `${base}/reabrir`, headers, ...(payload === undefined ? {} : { payload: payload as object }) });
+  assert.equal((await reabrir({ desde: "2026-11-11T16:00:00Z" }, {})).statusCode, 401, "exige o código da automação");
+  assert.equal((await reabrir()).statusCode, 400, "sem 'desde' não reabre nada");
+  assert.equal((await reabrir({ desde: "hoje" })).statusCode, 400);
+  assert.deepEqual(await fila(), [], "pedido recusado não mexe no banco");
+
+  const r = await reabrir({ desde: "2026-11-11T16:00:00Z" });
+  assert.equal(r.statusCode, 200);
+  assert.equal((r.json() as { reabertos: number }).reabertos, 1);
+  assert.deepEqual(await fila(), [recente], "só o enviado depois do corte volta para a fila");
+});

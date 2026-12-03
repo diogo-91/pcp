@@ -171,9 +171,13 @@ export class AcoesDevolucaoService {
     return true;
   }
 
-  /** Para testes da automação: volta todos os cancelamentos para "não enviado" (limpa avisado e reservado). Devolve quantos mudaram. */
   reiniciarAvisosCancelamento(): number {
     const r = this.db.prepare("UPDATE pcp_devolucao_acao SET cancelamento_avisado_em = NULL, cancelamento_reservado_em = NULL WHERE cancelamento_avisado_em IS NOT NULL OR cancelamento_reservado_em IS NOT NULL").run();
+    return Number(r.changes);
+  }
+
+  reabrirAvisosCancelamentoDesde(desde: Date): number {
+    const r = this.db.prepare("UPDATE pcp_devolucao_acao SET cancelamento_avisado_em = NULL, cancelamento_reservado_em = NULL WHERE cancelamento_avisado_em >= ?").run(desde.toISOString());
     return Number(r.changes);
   }
 

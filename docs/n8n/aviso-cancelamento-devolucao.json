@@ -3,8 +3,8 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Aviso de cancelamento de devolução → WhatsApp do financeiro\n\n**Antes de ativar**, abra o nó **Configuração** e preencha:\n- `automacaoToken`: o mesmo valor da variável AUTOMACAO_TOKEN do PCP\n- `evolutionUrl`, `evolutionInstancia` e `evolutionApikey`: da sua Evolution API\n- `numerosFinanceiro`: um ou mais destinos separados por vírgula. Cada um: só dígitos com país e DDD (ex.: 5511999998888) ou o id de um grupo (ex.: 1203630xxxxxxxxx@g.us)\n- `pcpUrl`: endereço interno do PCP no EasyPanel (confira o nome do serviço)\n\n**Como funciona (sem enviar duas vezes):**\n1. A cada 2 minutos pergunta ao PCP quais devoluções estão com a decisão \"Cliente quer cancelar mesmo\" e ainda não foram avisadas (um aviso por pedido).\n2. **Reserva** o aviso no PCP *antes* de enviar. Só uma execução consegue; se outra execução já está enviando ou o aviso já foi enviado, o PCP responde 409 e o item é ignorado.\n3. Envia o WhatsApp para **cada número** da lista (a mensagem já vem pronta do PCP), com 1,5 s de pausa entre os envios.\n4. Se enviou (para pelo menos um número): **confirma** no PCP (o item sai da fila para sempre). Se falhou: **libera** a reserva e o item volta para a fila no próximo ciclo.\n\nSe o n8n cair no meio do envio, a reserva vence sozinha em 10 minutos.\n\nTeste primeiro com **Execute workflow**: sem itens na fila ele termina sem enviar nada.",
-        "height": 520,
+        "content": "## Aviso de cancelamento de devolução → WhatsApp do financeiro\n\n**Antes de ativar**, abra o nó **Configuração** e preencha:\n- `automacaoToken`: o mesmo valor da variável AUTOMACAO_TOKEN do PCP\n- `evolutionUrl`, `evolutionInstancia` e `evolutionApikey`: da sua Evolution API\n- `numerosFinanceiro`: um ou mais destinos separados por vírgula. Cada um: só dígitos com país e DDD (ex.: 5511999998888) ou o id de um grupo (ex.: 1203630xxxxxxxxx@g.us)\n- `pcpUrl`: endereço interno do PCP no EasyPanel (confira o nome do serviço)\n\n**Como funciona (sem enviar duas vezes):**\n1. A cada 2 minutos pergunta ao PCP quais devoluções estão com a decisão \"Cliente quer cancelar mesmo\" e ainda não foram avisadas (um aviso por pedido).\n2. **Reserva** o aviso no PCP *antes* de enviar. Só uma execução consegue; se outra execução já está enviando ou o aviso já foi enviado, o PCP responde 409 e o item é ignorado.\n3. Envia o WhatsApp para **cada número** da lista (a mensagem já vem pronta do PCP), com 1,5 s de pausa entre os envios.\n4. Se enviou (para pelo menos um número): **confirma** no PCP (o item sai da fila para sempre). Se falhou: **libera** a reserva e o item volta para a fila no próximo ciclo.\n\nSe o n8n cair no meio do envio, a reserva vence sozinha em 10 minutos.\n\n**Para reenviar os avisos de hoje:** rode **Execute workflow** a partir do gatilho **Reenviar (manual)**. Ele pede ao PCP para voltar para a fila tudo o que foi avisado desde 00:00 de hoje (campo `reenviarDesde` da Configuração; troque a expressão por uma data ISO para outro corte) e envia de novo. O agendamento de 2 em 2 minutos nunca reabre nada.\n\nTeste primeiro com **Execute workflow**: sem itens na fila ele termina sem enviar nada.",
+        "height": 640,
         "width": 560,
         "color": 4
       },
@@ -75,6 +75,12 @@
               "id": "cfg-6",
               "name": "numerosFinanceiro",
               "value": "5511999998888, 5511988887777",
+              "type": "string"
+            },
+            {
+              "id": "cfg-7",
+              "name": "reenviarDesde",
+              "value": "={{ $now.setZone('America/Sao_Paulo').startOf('day').toUTC().toISO() }}",
               "type": "string"
             }
           ]
@@ -200,12 +206,12 @@
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 3000,
-      "onError": "continueErrorOutput"
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.pcpUrl }}/api/problematicos/automacao/cancelamentos/{{ $('Separar avisos').item.json.id }}/avisado",
+        "url": "={{ $('Configuração').first().json.pcpUrl }}/api/problematicos/automacao/cancelamentos/{{ $json.id }}/avisado",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -224,7 +230,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
+        2240,
         80
       ],
       "retryOnFail": true,
@@ -234,7 +240,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.pcpUrl }}/api/problematicos/automacao/cancelamentos/{{ $('Separar avisos').item.json.id }}/liberar",
+        "url": "={{ $('Configuração').first().json.pcpUrl }}/api/problematicos/automacao/cancelamentos/{{ $json.id }}/liberar",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -253,7 +259,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
+        2240,
         260
       ],
       "retryOnFail": true,
@@ -296,6 +302,126 @@
         1300,
         160
       ]
+    },
+    {
+      "parameters": {},
+      "id": "7d1e2f30-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+      "name": "Reenviar (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2b8f4a1-5e6d-4f70-9a8b-1c2d3e4f5a61",
+              "leftValue": "={{ $('Reenviar (manual)').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7d1e2f30-1a2b-4c3d-8e4f-5a6b7c8d9e02",
+      "name": "Execução manual?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.pcpUrl }}/api/problematicos/automacao/cancelamentos/reabrir",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-automacao-token",
+              "value": "={{ $('Configuração').first().json.automacaoToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ desde: $('Configuração').first().json.reenviarDesde }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "7d1e2f30-1a2b-4c3d-8e4f-5a6b7c8d9e03",
+      "name": "Reabrir avisos de hoje no PCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1984,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Um item por aviso: quantos números receberam e quantos falharam.\nconst porAviso = new Map();\n$input.all().forEach((item, i) => {\n  const id = $('Separar avisos').itemMatching(i).json.id;\n  const r = porAviso.get(id) ?? { id, enviados: 0, falhas: 0 };\n  item.json.error ? r.falhas++ : r.enviados++;\n  porAviso.set(id, r);\n});\nreturn [...porAviso.values()].map((json) => ({ json }));"
+      },
+      "id": "5f0c2a1e-7b3d-4c8e-9a61-2d4b8e7f1c30",
+      "name": "Resumo por aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a7e3b2-4d5f-4e6a-8b9c-0d1e2f3a4b5c",
+              "leftValue": "={{ $json.enviados }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9e4d6b2a-1c3f-4a5e-8d7b-6f2e1a0c9b84",
+      "name": "Algum número recebeu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        1104
+      ]
     }
   ],
   "connections": {
@@ -314,7 +440,7 @@
       "main": [
         [
           {
-            "node": "Buscar avisos no PCP",
+            "node": "Execução manual?",
             "type": "main",
             "index": 0
           }
@@ -365,14 +491,7 @@
       "main": [
         [
           {
-            "node": "Confirmar aviso no PCP",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Envio falhou: liberar reserva",
+            "node": "Resumo por aviso",
             "type": "main",
             "index": 0
           }
@@ -395,6 +514,75 @@
         [
           {
             "node": "Enviar WhatsApp (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reenviar (manual)": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execução manual?": {
+      "main": [
+        [
+          {
+            "node": "Reabrir avisos de hoje no PCP",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Buscar avisos no PCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reabrir avisos de hoje no PCP": {
+      "main": [
+        [
+          {
+            "node": "Buscar avisos no PCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumo por aviso": {
+      "main": [
+        [
+          {
+            "node": "Algum número recebeu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Algum número recebeu?": {
+      "main": [
+        [
+          {
+            "node": "Confirmar aviso no PCP",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envio falhou: liberar reserva",
             "type": "main",
             "index": 0
           }
