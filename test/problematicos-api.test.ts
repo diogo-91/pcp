@@ -313,11 +313,20 @@ test("ações da devolução: etapas salvas aos poucos, contador de etapas e dec
   assert.equal((await app.inject({ method: "PUT", url, payload: { decisao: "TALVEZ" } })).statusCode, 400);
   // A data só vale quando a devolução foi realizada.
   assert.equal((await app.inject({ method: "PUT", url, payload: { finData: "2026-11-10" } })).statusCode, 400);
-  const fin = (await app.inject({ method: "PUT", url, payload: { finRealizada: "SIM", finData: "2026-11-10" } })).json() as { financeiro: { realizada: string; data: string }; feitas: number };
-  assert.deepEqual(fin.financeiro, { realizada: "SIM", data: "2026-11-10" });
+  assert.equal((await app.inject({ method: "PUT", url, payload: { finQuem: "Aline" } })).statusCode, 400, "quem fez só vale com a devolução realizada");
+  const fin = (await app.inject({ method: "PUT", url, payload: { finRealizada: "SIM", finData: "2026-11-10" } })).json() as { financeiro: { realizada: string; data: string; quem: string }; feitas: number };
+  assert.deepEqual(fin.financeiro, { realizada: "SIM", data: "2026-11-10", quem: "" });
   assert.equal(fin.feitas, 4);
-  const nao = (await app.inject({ method: "PUT", url, payload: { finRealizada: "NAO" } })).json() as { financeiro: { data: string | null } };
+  assert.equal((await app.inject({ method: "PUT", url, payload: { finQuem: "Outra pessoa" } })).statusCode, 400);
+  const quem = (await app.inject({ method: "PUT", url, payload: { finQuem: "Gabi" } })).json() as { financeiro: { data: string; quem: string } };
+  assert.deepEqual([quem.financeiro.data, quem.financeiro.quem], ["2026-11-10", "Gabi"]);
+  type Fin = { devolucoes: Array<{ id: number; decisao: string; finRealizada: string; finData: string | null; finQuem: string; etapas: Array<{ chave: string; detalhe: string }> }> };
+  const naLista = ((await app.inject({ method: "GET", url: "/api/problematicos" })).json() as Fin).devolucoes.find((d) => d.id === id)!;
+  assert.deepEqual([naLista.decisao, naLista.finRealizada, naLista.finData, naLista.finQuem], ["MANTEM", "SIM", "2026-11-10", "Gabi"]);
+  assert.equal(naLista.etapas.find((e) => e.chave === "financeiro")!.detalhe, "Devolução realizada em 10/11/2026 por Gabi");
+  const nao = (await app.inject({ method: "PUT", url, payload: { finRealizada: "NAO" } })).json() as { financeiro: { data: string | null; quem: string } };
   assert.equal(nao.financeiro.data, null, "ao voltar para Não, a data é limpa");
+  assert.equal(nao.financeiro.quem, "", "e quem fez também");
 
   assert.equal((await app.inject({ method: "PUT", url, payload: { sacConversa: "x".repeat(3001) } })).statusCode, 400);
   assert.equal((await app.inject({ method: "PUT", url: "/api/problematicos/devolucoes/9999/acoes", payload: { decisao: "MANTEM" } })).statusCode, 404);

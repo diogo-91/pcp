@@ -369,10 +369,12 @@ export class ProblematicosService {
     const etapas = this.acoes.etapasPorDevolucao();
     const anexos = this.anexos.porDefeito();
     for (const d of dados.defeitos) d.anexos = anexos.get(d.id as number) ?? [];
+    const financeiro = this.acoes.financeiroPorDevolucao();
     for (const d of dados.devolucoes) {
       const e = etapas.get(d.id as number) ?? resumirEtapas(this.acoes.vazio());
       d.etapas = e;
       d.etapasFeitas = e.filter((x) => x.feita).length;
+      Object.assign(d, financeiro.get(d.id as number) ?? { decisao: "", finRealizada: "", finData: null, finQuem: "" });
     }
     const hoje = hojeEmSaoPaulo(this.agora());
     return {

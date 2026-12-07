@@ -142,7 +142,7 @@ export function registrarProblematicos(app: FastifyInstance, servico: Problemati
     tratar(reply, () =>
       acoes.salvar(
         idDe((request.params as { id: string }).id),
-        escolher(request.body, ["sacQuem", "sacConversa", "veraConversa", "dirceuConversa", "decisao", "finRealizada", "finData"]),
+        escolher(request.body, ["sacQuem", "sacConversa", "veraConversa", "dirceuConversa", "decisao", "finRealizada", "finData", "finQuem"]),
         usuarioDe(request)
       )
     )

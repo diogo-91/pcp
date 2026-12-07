@@ -395,6 +395,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pcp_devolucao_acao ADD COLUMN cancelamento_reservado_em TEXT;
   `,
+  // Devolução Financeiro: quem fez a devolução do dinheiro.
+  `
+  ALTER TABLE pcp_devolucao_acao ADD COLUMN fin_quem TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function openDatabase(filePath: string): DatabaseSync {

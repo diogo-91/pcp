@@ -6,7 +6,7 @@ import { ErroProblematicos } from "./problematicos";
 /**
  * "Ações" de um pedido de devolução: o caminho do atendimento em 5 etapas.
  *  1 SAC (quem falou com o cliente, o que foi conversado, prints) · 2 Vera · 3 Dirceu (o que foi conversado, prints)
- *  4 Decisão (mantém o pedido ou o cliente quer cancelar) · 5 Financeiro (devolução realizada? e a data).
+ *  4 Decisão (mantém o pedido ou o cliente quer cancelar) · 5 Financeiro (devolução realizada? a data e quem fez).
  * Os prints ficam no próprio banco (um só arquivo, já entra no backup).
  */
 
@@ -14,6 +14,8 @@ export const ETAPAS_COM_PRINT = ["sac", "vera", "dirceu"] as const;
 export type EtapaComPrint = (typeof ETAPAS_COM_PRINT)[number];
 
 export const DECISOES = ["MANTEM", "CANCELAR"] as const;
+/** Quem pode fazer a devolução do dinheiro no financeiro. */
+export const QUEM_DEVOLVE = ["Aline", "Gabi"] as const;
 export const MAX_PRINT_BYTES = 4 * 1024 * 1024;
 export const MAX_PRINTS_POR_ETAPA = 10;
 /** Quanto tempo um aviso fica reservado enquanto o n8n envia (se a execução morrer, o aviso volta para a fila depois disso). */
@@ -40,7 +42,7 @@ export interface AcoesDevolucao {
   vera: { conversa: string; prints: PrintInfo[] };
   dirceu: { conversa: string; prints: PrintInfo[] };
   decisao: "" | (typeof DECISOES)[number];
-  financeiro: { realizada: "" | "SIM" | "NAO"; data: string | null };
+  financeiro: { realizada: "" | "SIM" | "NAO"; data: string | null; quem: "" | (typeof QUEM_DEVOLVE)[number] };
   /** Quantas das 5 etapas já têm alguma coisa preenchida. */
   feitas: number;
   /** Quando cada etapa foi preenchida/alterada por último (linha do tempo). */
@@ -78,7 +80,7 @@ export class AcoesDevolucaoService {
 
   /** Ações em branco (devolução que ainda não tem nada registrado). */
   vazio(): AcoesDevolucao {
-    return { sac: { quem: "", conversa: "", prints: [] }, vera: { conversa: "", prints: [] }, dirceu: { conversa: "", prints: [] }, decisao: "", financeiro: { realizada: "", data: null }, feitas: 0, datas: { sac: null, vera: null, dirceu: null, decisao: null, financeiro: null }, atualizadoEm: null, atualizadoPor: null };
+    return { sac: { quem: "", conversa: "", prints: [] }, vera: { conversa: "", prints: [] }, dirceu: { conversa: "", prints: [] }, decisao: "", financeiro: { realizada: "", data: null, quem: "" }, feitas: 0, datas: { sac: null, vera: null, dirceu: null, decisao: null, financeiro: null }, atualizadoEm: null, atualizadoPor: null };
   }
 
   obter(id: number): AcoesDevolucao {
@@ -90,7 +92,7 @@ export class AcoesDevolucaoService {
       vera: { conversa: texto("vera_conversa"), prints: this.prints(id, "vera") },
       dirceu: { conversa: texto("dirceu_conversa"), prints: this.prints(id, "dirceu") },
       decisao: (texto("decisao") as AcoesDevolucao["decisao"]) || "",
-      financeiro: { realizada: (texto("fin_realizada") as "" | "SIM" | "NAO") || "", data: (a?.fin_data as string | null | undefined) ?? null },
+      financeiro: { realizada: (texto("fin_realizada") as "" | "SIM" | "NAO") || "", data: (a?.fin_data as string | null | undefined) ?? null, quem: texto("fin_quem") as AcoesDevolucao["financeiro"]["quem"] },
       feitas: 0,
       datas: { sac: (a?.sac_em as string | null | undefined) ?? null, vera: (a?.vera_em as string | null | undefined) ?? null, dirceu: (a?.dirceu_em as string | null | undefined) ?? null, decisao: (a?.decisao_em as string | null | undefined) ?? null, financeiro: (a?.fin_em as string | null | undefined) ?? null },
       atualizadoEm: (a?.updated_at as string | undefined) ?? null,
@@ -110,6 +112,12 @@ export class AcoesDevolucaoService {
       mapa.set(id, resumirEtapas(this.obter(id)));
     }
     return mapa;
+  }
+
+  /** Decisão e dados do financeiro de cada devolução (a lista separa as canceladas na tabela Devolução Financeiro). */
+  financeiroPorDevolucao(): Map<number, { decisao: string; finRealizada: string; finData: string | null; finQuem: string }> {
+    const linhas = this.db.prepare("SELECT devolucao_id, decisao, fin_realizada, fin_data, fin_quem FROM pcp_devolucao_acao").all() as Linha[];
+    return new Map(linhas.map((l) => [l.devolucao_id as number, { decisao: String(l.decisao ?? ""), finRealizada: String(l.fin_realizada ?? ""), finData: (l.fin_data as string | null) ?? null, finQuem: String(l.fin_quem ?? "") }]));
   }
 
   /**
@@ -219,17 +227,31 @@ export class AcoesDevolucaoService {
       const v = corpo.finRealizada;
       if (v !== "" && v !== null && v !== "SIM" && v !== "NAO") throw new ErroProblematicos("Devolução realizada: use SIM ou NAO.");
       valores.fin_realizada = v ?? "";
-      if (v !== "SIM") valores.fin_data = null; // a data só vale quando a devolução foi realizada
+      if (v !== "SIM") {
+        // a data e quem fez só valem quando a devolução foi realizada
+        valores.fin_data = null;
+        valores.fin_quem = "";
+      }
     }
+    // Situação que vai valer depois desta gravação (a enviada agora ou a que já estava gravada).
+    const realizadaDepois = () =>
+      "finRealizada" in corpo ? corpo.finRealizada : (this.db.prepare("SELECT fin_realizada FROM pcp_devolucao_acao WHERE devolucao_id = ?").get(id) as Linha | undefined)?.fin_realizada;
     if ("finData" in corpo) {
       const v = corpo.finData;
       if (v === null || v === "") valores.fin_data = null;
       else if (typeof v === "string" && isDataPlausivel(v)) {
-        const atual = (this.db.prepare("SELECT fin_realizada FROM pcp_devolucao_acao WHERE devolucao_id = ?").get(id) as Linha | undefined)?.fin_realizada;
-        const situacao = "finRealizada" in corpo ? corpo.finRealizada : atual;
-        if (situacao !== "SIM") throw new ErroProblematicos("A data só pode ser informada quando a devolução foi realizada.");
+        if (realizadaDepois() !== "SIM") throw new ErroProblematicos("A data só pode ser informada quando a devolução foi realizada.");
         valores.fin_data = v;
       } else throw new ErroProblematicos("A data da devolução deve ser uma data válida (AAAA-MM-DD).");
+    }
+    if ("finQuem" in corpo) {
+      const v = corpo.finQuem;
+      if (v === null || v === "") valores.fin_quem = "";
+      else if (!(QUEM_DEVOLVE as readonly unknown[]).includes(v)) throw new ErroProblematicos(`Quem fez a devolução: use ${QUEM_DEVOLVE.join(" ou ")}.`);
+      else {
+        if (realizadaDepois() !== "SIM") throw new ErroProblematicos("Quem fez a devolução só pode ser informado quando a devolução foi realizada.");
+        valores.fin_quem = v;
+      }
     }
     if (Object.keys(valores).length === 0) throw new ErroProblematicos("Informe ao menos um campo para atualizar.");
 
@@ -239,7 +261,7 @@ export class AcoesDevolucaoService {
     if ("vera_conversa" in valores) valores.vera_em = agora;
     if ("dirceu_conversa" in valores) valores.dirceu_em = agora;
     if ("decisao" in valores) valores.decisao_em = agora;
-    if ("fin_realizada" in valores || "fin_data" in valores) valores.fin_em = agora;
+    if ("fin_realizada" in valores || "fin_data" in valores || "fin_quem" in valores) valores.fin_em = agora;
     const colunas = Object.keys(valores);
     inTransaction(this.db, () => {
       this.db
@@ -329,7 +351,7 @@ export function resumirEtapas(a: AcoesDevolucao): EtapaResumo[] {
       chave: "financeiro",
       nome: "Financeiro",
       feita: !!a.financeiro.realizada,
-      detalhe: a.financeiro.realizada === "SIM" ? `Devolução realizada${a.financeiro.data ? ` em ${dataBr(a.financeiro.data)}` : ""}` : a.financeiro.realizada === "NAO" ? "Devolução ainda não realizada" : "",
+      detalhe: a.financeiro.realizada === "SIM" ? `Devolução realizada${a.financeiro.data ? ` em ${dataBr(a.financeiro.data)}` : ""}${a.financeiro.quem ? ` por ${a.financeiro.quem}` : ""}` : a.financeiro.realizada === "NAO" ? "Devolução ainda não realizada" : "",
     },
   ];
   return lista.map((e) => ({ ...e, em: e.feita ? a.datas[e.chave] : null }));
