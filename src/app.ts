@@ -11,6 +11,7 @@ import type { ProgramacaoService } from "./programacao/service";
 import { registrarProblematicos } from "./problematicos-http";
 import type { ProblematicosService } from "./problematicos";
 import type { PlanejamentoService } from "./planejamento";
+import type { FabricaService } from "./fabrica";
 import { hojeEmSaoPaulo } from "./prazo";
 import { consultarPedidoPublico } from "./publico";
 import type { PcpRepository } from "./repository";
@@ -23,6 +24,8 @@ export interface AppDeps {
   sync: SyncService;
   /** Leitura da programação da produção (Planejamento do apontamento). Opcional: sem ele a coluna fica "não programado". */
   planejamento?: PlanejamentoService;
+  /** Andamento na fábrica (setor de cada pedido) pelo quadro do apontamento. Opcional. */
+  fabrica?: FabricaService;
   /** Módulo Programação de Produção (opcional). */
   programacao?: ProgramacaoService;
   /** "Sincronizar este pedido" na gaveta da Programação: busca o pedido na Nomus e atualiza só ele. */
@@ -68,7 +71,7 @@ const confiarNosProxies = (hops: number) => (hops > 0 ? (_endereco: string, indi
 const hash = (valor: string) => createHash("sha256").update(valor).digest();
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const { repo, sync, planejamento, accessToken } = deps;
+  const { repo, sync, planejamento, fabrica, accessToken } = deps;
   const agora = deps.agora ?? (() => new Date());
   const app = Fastify({ logger: deps.logger ?? false, trustProxy: confiarNosProxies(deps.trustProxyHops ?? 0) });
 
@@ -164,6 +167,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       },
       sync: sync.status(),
       planejamento: planejamento?.status() ?? { configurado: false, ultimaTentativa: null, ultimoSucesso: null, erro: null, pedidosProgramados: 0 },
+      fabrica: fabrica?.status() ?? { configurado: false, ultimaTentativa: null, ultimoSucesso: null, erro: null },
     };
   });
 
@@ -241,6 +245,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post("/api/sync", async (_request, reply) => {
     const jaExecutando = sync.executando();
     if (!jaExecutando) void sync.executar("manual");
+    void fabrica?.executar();
     void planejamento?.executar(); // roda em segundo plano (~13 s): o clique também atualiza as datas de produção
     return reply.code(202).send({ executando: true, jaEstavaExecutando: jaExecutando });
   });

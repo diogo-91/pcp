@@ -58,6 +58,9 @@ const paraPedidoRow = (l: Linha): PedidoRow => ({
   atualizadoManualEm: (l.atualizado_manual_em as string | null) ?? null,
   prazoProducao: (l.prazo_producao as string | null) ?? null,
   producaoItens: lerItensProducao(l.producao_itens),
+  fabricaSituacao: (l.fabrica_situacao as string | null) ?? null,
+  fabricaOnde: (l.fabrica_onde as string | null) ?? null,
+  fabricaEm: (l.fabrica_em as string | null) ?? null,
 });
 
 const paraHistorico = (l: Linha): HistoricoRow => ({
@@ -166,6 +169,48 @@ export class PcpRepository {
       }
       return mudaram;
     });
+  }
+
+  /**
+   * Grava o andamento na fábrica (por número de pedido; com número repetido vale o mais recente) e adianta o status do
+   * PCP quando `novoStatus` indica. Mexe SÓ em fabrica_* e status_pcp, e não conta como edição manual.
+   * Devolve quantos pedidos mudaram de setor e quantos tiveram o status adiantado.
+   */
+  aplicarFabrica(
+    andamento: Map<number, { situacao: string; onde: string }>,
+    quando: string,
+    novoStatus: (atual: string, situacao: any) => string | null
+  ): { gravados: number; status: number } {
+    const linhas = this.db.prepare("SELECT nomus_id, numero, status_pcp, fabrica_situacao, fabrica_onde FROM pedidos ORDER BY nomus_id").all() as Linha[];
+    const maisRecente = new Map<number, number>();
+    for (const l of linhas) maisRecente.set(l.numero as number, l.nomus_id as number);
+
+    const gravar = this.db.prepare("UPDATE pedidos SET fabrica_situacao = ?, fabrica_onde = ?, fabrica_em = ? WHERE nomus_id = ?");
+    const mudarStatus = this.db.prepare("UPDATE pedidos SET status_pcp = ? WHERE nomus_id = ?");
+
+    return inTransaction(this.db, () => {
+      let gravados = 0;
+      let status = 0;
+      for (const l of linhas) {
+        const a = andamento.get(l.numero as number);
+        if (!a || maisRecente.get(l.numero as number) !== (l.nomus_id as number)) continue;
+        if (a.situacao !== l.fabrica_situacao || a.onde !== l.fabrica_onde) {
+          gravar.run(a.situacao, a.onde, quando, l.nomus_id as number);
+          gravados++;
+        }
+        const novo = novoStatus(l.status_pcp as string, a.situacao);
+        if (novo && novo !== l.status_pcp) {
+          mudarStatus.run(novo, l.nomus_id as number);
+          status++;
+        }
+      }
+      return { gravados, status };
+    });
+  }
+
+  /** Quantos pedidos têm hoje um andamento de fábrica gravado. */
+  contarComAndamentoFabrica(): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM pedidos WHERE fabrica_situacao IS NOT NULL").get() as { n: number }).n;
   }
 
   /** Quantos pedidos têm hoje uma programação de produção gravada. */

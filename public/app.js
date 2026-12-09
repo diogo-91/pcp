@@ -203,12 +203,20 @@ function producaoHtml(p) {
   return `<span class="cellro prod${depois ? ' depois' : ''}" title="${esc(titulo)}">${esc(fmtData(p.prazoProducao))}${depois ? ' ⚠' : ''}</span>`;
 }
 
+// Onde o pedido está na fábrica, pelo quadro do apontamento (somente leitura).
+function fabricaHtml(p) {
+  if (!p.fabricaOnde) return '<span class="cellro vazio" title="Este pedido ainda não apareceu no quadro do apontamento">Sem ordem</span>';
+  const cls = p.fabricaSituacao === 'pronto' ? 'pronto' : p.fabricaSituacao === 'produzindo' ? 'andamento' : 'parado';
+  return `<span class="cellro fab ${cls}" title="Apontamento de produção${p.fabricaEm ? ' · lido em ' + esc(fmtHora(p.fabricaEm)) : ''}">${esc(p.fabricaOnde)}</span>`;
+}
+
 function linhaHtml(p) {
   return `<tr data-id="${p.nomusId}"${estado.sel.has(p.nomusId) ? ' class="sel"' : ''}>
     <td><label class="selcell cellro"><input type="checkbox" data-sel="${p.nomusId}" aria-label="Selecionar o pedido ${esc(p.codigoPedido)}"${estado.sel.has(p.nomusId) ? ' checked' : ''}><strong>${esc(p.codigoPedido)}</strong></label></td>
     <td>${somenteLeitura(p.clienteNome, 'Sem nome')}</td>
     <td>${somenteLeitura(p.telefone, 'Sem telefone')}</td>
     <td>${selectHtml(p, 'statusPcp', estado.opcoes.statusPcp, COR_STATUS, 'Status')}</td>
+    <td data-celula="fabrica">${fabricaHtml(p)}</td>
     <td data-celula="producao">${producaoHtml(p)}</td>
     <td>${dataHtml(p, 'prazoEntrega', 'Prazo de entrega')}</td>
     <td data-celula="alerta">${tagHtml(p)}</td>
@@ -249,7 +257,7 @@ function renderTabela() {
   const { scrollTop, scrollLeft } = wrap;
   const lista = pedidosVisiveis();
 
-  $('linhas').innerHTML = lista.length ? lista.map(linhaHtml).join('') : `<tr><td colspan="12" class="vazio-tabela">${mensagemVazia()}</td></tr>`;
+  $('linhas').innerHTML = lista.length ? lista.map(linhaHtml).join('') : `<tr><td colspan="13" class="vazio-tabela">${mensagemVazia()}</td></tr>`;
   $('contagem').textContent = `${lista.length.toLocaleString('pt-BR')} de ${estado.pedidos.length.toLocaleString('pt-BR')} pedidos`;
   $('chip-filtro').textContent = NOMES_FILTRO[estado.filtro] || NOMES_FILTRO.todos;
   const pl = estado.planejamento;
@@ -262,7 +270,9 @@ function renderTabela() {
         : pl.ultimoSucesso
           ? `Prazo de produção lido do Planejamento em ${fmtHora(pl.ultimoSucesso)}`
           : 'Prazo de produção: ainda não lido';
-  $('faixa-info').textContent = [estado.hoje ? `Prazos calculados em ${fmtData(estado.hoje)}` : '', textoProducao].filter(Boolean).join(' · ');
+  const fb = estado.fabrica;
+  const textoFabrica = !fb || !fb.configurado ? '' : fb.erro ? `Onde está: falha ao ler o apontamento (${fb.erro})` : fb.ultimoSucesso ? `Onde está lido do apontamento em ${fmtHora(fb.ultimoSucesso)}` : 'Onde está: ainda não lido';
+  $('faixa-info').textContent = [estado.hoje ? `Prazos calculados em ${fmtData(estado.hoje)}` : '', textoProducao, textoFabrica].filter(Boolean).join(' · ');
 
   wrap.scrollTop = scrollTop;
   wrap.scrollLeft = scrollLeft;

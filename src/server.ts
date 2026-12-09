@@ -4,6 +4,7 @@ import { loadConfigFromEnvFile, problemasDeConfiguracao } from "./config";
 import { openDatabase } from "./db";
 import { NomusClient } from "./nomus";
 import { PlanejamentoService, montarEndpoint } from "./planejamento";
+import { FabricaService } from "./fabrica";
 import { ExtrasService } from "./programacao/extras";
 import { importarDeArquivo } from "./programacao/importacao";
 import { ProgramacaoRepository } from "./programacao/repo";
@@ -57,6 +58,10 @@ const sync = new SyncService(nomus, repo, {
 if (config.planejamentoUrl && montarEndpoint(config.planejamentoUrl) === null) {
   console.error(`[planejamento] PLANEJAMENTO_URL inválida ("${config.planejamentoUrl}"): use um endereço http(s). A coluna "Prazo de produção" ficará vazia.`);
 }
+const fabrica = new FabricaService(repo, {
+  url: config.planejamentoUrl,
+  log: { info: (m) => console.log(`[fabrica] ${m}`), warn: (m) => console.warn(`[fabrica] ${m}`) },
+});
 const planejamento = new PlanejamentoService(repo, {
   url: config.planejamentoUrl,
   log: { info: (m) => console.log(`[planejamento] ${m}`), warn: (m) => console.warn(`[planejamento] ${m}`) },
@@ -78,6 +83,7 @@ const app = await buildApp({
   repo,
   sync,
   planejamento,
+  fabrica,
   programacao: progServico,
   problematicos: new ProblematicosService(db, nomus),
   extrasProgramacao: new ExtrasService(db, progServico, progRepo),
@@ -113,10 +119,17 @@ if (planejamento.configurado()) {
   setTimeout(() => void planejamento.executar(), 5000);
   timerPlanejamento = setInterval(() => void planejamento.executar(), config.planejamentoIntervalMs);
 }
+// O andamento na fábrica usa o mesmo apontamento e a mesma cadência.
+let timerFabrica: NodeJS.Timeout | undefined;
+if (fabrica.configurado()) {
+  setTimeout(() => void fabrica.executar(), 8000);
+  timerFabrica = setInterval(() => void fabrica.executar(), config.planejamentoIntervalMs);
+}
 
 const encerrar = async () => {
   if (timer) clearInterval(timer);
   if (timerPlanejamento) clearInterval(timerPlanejamento);
+  if (timerFabrica) clearInterval(timerFabrica);
   await app.close();
   db.close();
   process.exit(0);

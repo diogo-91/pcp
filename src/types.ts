@@ -46,6 +46,12 @@ export interface PedidoRow extends PedidoNomus, Tratativa {
   prazoProducao: string | null;
   /** As ordens agendadas que originam `prazoProducao`. */
   producaoItens: ItemProducao[];
+  /** Andamento na fábrica pelo quadro do apontamento: pronto (chegou na expedição), produzindo, parado; null se o pedido não está no quadro. */
+  fabricaSituacao: string | null;
+  /** Em que setor está ("Pintura", "Corte · Colagem (em andamento)", "Expedição", "Não iniciado"...). */
+  fabricaOnde: string | null;
+  /** Quando o apontamento foi lido pela última vez para este pedido. */
+  fabricaEm: string | null;
 }
 
 /** Linha como o frontend recebe: o alerta de prazo já vem calculado pelo servidor. */

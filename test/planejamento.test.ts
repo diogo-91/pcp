@@ -279,7 +279,7 @@ test("um banco já existente (sem as colunas de produção) é migrado ao abrir,
 
     // Volta o banco para como estava antes desta mudança (versão 2 do schema).
     const antigo = new DatabaseSync(arquivo);
-    antigo.exec("ALTER TABLE pedidos DROP COLUMN prazo_producao; ALTER TABLE pedidos DROP COLUMN producao_itens;");
+    antigo.exec("ALTER TABLE pedidos DROP COLUMN prazo_producao; ALTER TABLE pedidos DROP COLUMN producao_itens; ALTER TABLE pedidos DROP COLUMN fabrica_situacao; ALTER TABLE pedidos DROP COLUMN fabrica_onde; ALTER TABLE pedidos DROP COLUMN fabrica_em;");
     // ...e sem o módulo Programação (migração seguinte), que também já rodou ao abrir o banco novo.
     antigo.exec(
       "DROP TABLE pcp_urgente; DROP TABLE pcp_devolucao; DROP TABLE pcp_defeito; DROP TABLE pcp_devolucao_acao; DROP TABLE pcp_devolucao_print; DROP TABLE pcp_defeito_anexo; DROP TABLE pcp_pedido_financeiro; DROP TABLE pcp_estoque; DROP TABLE pcp_pagamento; DROP TABLE pcp_compra; DROP TABLE pcp_fornecedor; DROP TABLE pcp_feriado; DROP TABLE pcp_sync_programacao; DROP TABLE pcp_evento; DROP TABLE pcp_item_consumo; DROP TABLE pcp_item_op; DROP TABLE pcp_pedido_item; " +

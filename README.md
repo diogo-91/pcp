@@ -159,6 +159,13 @@ A coluna **Prazo de produção** (ao lado do prazo de entrega) mostra a data em 
 - **Fica separado do resto:** a leitura só escreve nas colunas `prazo_producao` e `producao_itens`; nunca altera dados da Nomus nem o que o PCP digitou, e não conta como edição manual.
 - Sem `PLANEJAMENTO_URL` o recurso fica desligado e a coluna mostra "Não programado".
 
+## Onde está (andamento na fábrica)
+
+- **Fonte:** `GET /api/kanban?etapas=1` do mesmo apontamento (usa o `PLANEJAMENTO_URL`, sem variável nova), lido na mesma cadência do Planejamento (a cada 10 min e no **Sincronizar**).
+- **Coluna "Onde está":** mostra o setor de cada pedido pelo apontamento: `Corte`, `Pintura`, `Colagem`, `Expedição`, `Logística`, `Concluído` ou `Não iniciado`. Com mais de uma ordem lista os setores na ordem do fluxo, e `(em andamento)` marca o que tem operador apontando agora. O pedido só fica "pronto" quando todas as ordens chegam na expedição.
+- **Status automático:** só para frente e só de **Pedido liberado** e **Em produção**: ordem começada leva a Em produção; todas as ordens na expedição levam a **Expedição**. Aguardando medida, Expedição, Rota de entrega, Encerrado e Cancelado continuam sendo decisão de quem acompanha o pedido.
+- **Falha não apaga nada:** apontamento fora do ar ou quadro vazio mantém o último andamento e avisa no rodapé.
+
 ## Consulta pública (site dos clientes)
 
 O site da Gferro consulta o andamento de um pedido por `GET /api/publico/pedido?pedido=917`. A rota responde **no mesmo formato** que o Google Apps Script devolvia, então o site só precisa apontar a `ORDER_API_URL` para ela:

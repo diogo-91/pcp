@@ -399,6 +399,13 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pcp_devolucao_acao ADD COLUMN fin_quem TEXT NOT NULL DEFAULT '';
   `,
+  // Andamento na fábrica, vindo do quadro do apontamento (em que setor o pedido está). Derivado e reescrito a cada
+  // leitura, como a programação da produção: a Nomus e as edições do PCP nunca passam por estas colunas.
+  `
+  ALTER TABLE pedidos ADD COLUMN fabrica_situacao TEXT;
+  ALTER TABLE pedidos ADD COLUMN fabrica_onde TEXT;
+  ALTER TABLE pedidos ADD COLUMN fabrica_em TEXT;
+  `,
 ];
 
 export function openDatabase(filePath: string): DatabaseSync {
