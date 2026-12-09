@@ -382,3 +382,53 @@ test("sem a opção (ou com 0) o prazo entra exatamente como veio da Nomus", asy
     assert.equal(repo.buscar(2001)!.prazoEntrega, "2026-10-10", String(extra));
   }
 });
+
+// ---------------------------------------------------------------- pedidos que saíram de "Liberado" na Nomus
+
+test("pedido aberto que a Nomus já não lista como liberado é encerrado (atendido) ou cancelado; o resto fica", async () => {
+  const detalhes: Record<number, unknown> = {
+    2001: { id: 2001, itensPedido: [item(4), item(10)] }, // atendido
+    2002: { id: 2002, itensPedido: [item(6)] }, // cancelado
+    2003: { id: 2003, itensPedido: [item(2), item(4)] }, // ainda tem item liberado: não mexe
+    2004: { id: 2004, itensPedido: [item(1)] }, // voltou para aguardando liberação: não mexe
+  };
+  const repo = new PcpRepository(openDatabase(":memory:"));
+  const nomus = new NomusFalso((c) => {
+    if (c.startsWith("/pedidos?")) return [ped(2005, 501)];
+    if (c.startsWith("/pessoas?query=")) return [clientes[501]];
+    const m = /^\/pedidos\/(\d+)$/.exec(c);
+    if (m) return detalhes[Number(m[1])] ?? new Error("não achei");
+    return new Error("caminho inesperado: " + c);
+  });
+  repo.inserirNovos([2001, 2002, 2003, 2004, 2005].map((id) => ({ nomusId: id, numero: id - 31, codigoPedido: `PD ${id - 31}`, clienteId: 501, clienteNome: "X", telefone: "", prazoEntrega: "2026-10-10" })), "2026-09-28T12:00:00Z");
+  const sync = new SyncService(nomus, repo, { statusLiberado: 2, minimoLiberadosParaConferir: 1, ...semEspera });
+
+  await sync.executar("teste");
+
+  assert.equal(repo.buscar(2001)!.statusPcp, "ENCERRADO");
+  assert.equal(repo.buscar(2002)!.statusPcp, "CANCELADO");
+  assert.equal(repo.buscar(2003)!.statusPcp, "PEDIDO LIBERADO");
+  assert.equal(repo.buscar(2004)!.statusPcp, "PEDIDO LIBERADO");
+  assert.equal(repo.buscar(2005)!.statusPcp, "PEDIDO LIBERADO", "o que a Nomus ainda lista como liberado nem é conferido");
+  assert.equal(nomus.contar("/pedidos/2005"), 0);
+});
+
+test("não encerra nada se a Nomus devolveu poucos liberados (resposta suspeita) nem mexe em status já final", async () => {
+  const repo = new PcpRepository(openDatabase(":memory:"));
+  const nomus = new NomusFalso((c) => {
+    if (c.startsWith("/pedidos?")) return [ped(2005, 501)];
+    if (c.startsWith("/pessoas?query=")) return [clientes[501]];
+    return { id: 1, itensPedido: [item(4)] };
+  });
+  repo.inserirNovos([2001, 2005].map((id) => ({ nomusId: id, numero: id - 31, codigoPedido: `PD ${id - 31}`, clienteId: 501, clienteNome: "X", telefone: "", prazoEntrega: null })), "2026-09-28T12:00:00Z");
+  const sync = new SyncService(nomus, repo, { statusLiberado: 2, ...semEspera }); // mínimo padrão: 50
+  await sync.executar("teste");
+  assert.equal(repo.buscar(2001)!.statusPcp, "PEDIDO LIBERADO");
+  assert.equal(nomus.contar("/pedidos/2001"), 0);
+
+  // falha da consulta de um pedido: segue aberto e tenta de novo na próxima rodada
+  repo.atualizarTratativa(2005, { statusPcp: "ROTA DE ENTREGA" }, "2026-09-28T12:00:00Z");
+  const sync2 = new SyncService(new NomusFalso((c) => (c.startsWith("/pedidos?") ? [ped(2009, 501)] : c.startsWith("/pessoas?query=") ? [clientes[501]] : new Error("fora do ar"))), repo, { statusLiberado: 2, minimoLiberadosParaConferir: 1, ...semEspera });
+  await sync2.executar("teste");
+  assert.equal(repo.buscar(2001)!.statusPcp, "PEDIDO LIBERADO");
+});

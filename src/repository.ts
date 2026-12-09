@@ -85,6 +85,25 @@ const paraSyncRun = (l: Linha): SyncRun => ({
 export class PcpRepository {
   constructor(private readonly db: DatabaseSync) {}
 
+  /** Pedidos ainda abertos aqui (fora ENCERRADO/CANCELADO) que NÃO estão na lista de liberados lida agora da Nomus. */
+  abertosForaDe(liberadosNaNomus: Set<number>): { total: number; fora: Array<{ nomusId: number; numero: number; codigoPedido: string }> } {
+    const finais = STATUS_PCP_FINAIS.map(() => "?").join(", ");
+    const linhas = this.db
+      .prepare(`SELECT nomus_id, numero, codigo_pedido FROM pedidos WHERE status_pcp NOT IN (${finais}) ORDER BY nomus_id`)
+      .all(...STATUS_PCP_FINAIS) as Linha[];
+    const fora = linhas
+      .filter((l) => !liberadosNaNomus.has(l.nomus_id as number))
+      .map((l) => ({ nomusId: l.nomus_id as number, numero: l.numero as number, codigoPedido: l.codigo_pedido as string }));
+    return { total: linhas.length, fora };
+  }
+
+  /** Muda SÓ o status de um pedido que ainda está aberto (usado quando a Nomus já deu baixa nele). Não conta como edição manual. */
+  encerrarPeloNomus(nomusId: number, status: string): boolean {
+    const finais = STATUS_PCP_FINAIS.map(() => "?").join(", ");
+    const r = this.db.prepare(`UPDATE pedidos SET status_pcp = ? WHERE nomus_id = ? AND status_pcp NOT IN (${finais})`).run(status, nomusId, ...STATUS_PCP_FINAIS);
+    return Number(r.changes) === 1;
+  }
+
   /** Quais destes pedidos da Nomus já estão no banco. */
   idsExistentes(nomusIds: number[]): Set<number> {
     const consulta = this.db.prepare("SELECT 1 FROM pedidos WHERE nomus_id = ?");

@@ -28,6 +28,8 @@ O sincronizador pede à Nomus só os pedidos com item nesse status (`/pedidos?qu
 
 **Regra central: a sincronização só INCLUI pedidos novos.** Um pedido que já está no banco nunca é atualizado nem removido por ela, então prazo, status, atendimento, responsável e plano de ação editados no PCP nunca são desfeitos.
 
+**Única exceção: pedido que saiu de "Liberado" na Nomus.** Depois de uma varredura completa, o pedido que ainda está aberto aqui mas não veio na lista de liberados é conferido na Nomus (`GET /pedidos/{id}`): com todos os itens atendidos/devolvidos (4, 5, 7, 10) vira **ENCERRADO**; com todos cancelados (6, 8), **CANCELADO**. Só o status muda. Item ainda liberado, aguardando liberação ou em outra fase deixa o pedido como está, e uma resposta suspeita da Nomus (menos de 50 liberados ou mais de 70% dos abertos fora da lista) adia a conferência.
+
 - Cada página é gravada assim que chega: a tabela enche aos poucos e uma falha no meio não perde o que já entrou.
 - Nome e telefone vêm do cadastro do cliente (`/pessoas`), consultado só para pedidos novos (e guardado em cache por 7 dias).
 - Se o cliente de um pedido novo não puder ser consultado (limite da Nomus), o pedido **não entra em branco**: fica de fora e entra na próxima rodada.

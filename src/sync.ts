@@ -70,12 +70,20 @@ export interface SyncOptions {
    * sem nenhuma chamada extra de pedido à Nomus. Erro no gancho é registrado e NUNCA interrompe a sincronização.
    */
   programacao?: ProgramacaoGancho;
+  /** Menos liberados que isto numa varredura = resposta suspeita da Nomus: ninguém é encerrado. Padrão: 50. */
+  minimoLiberadosParaConferir?: number;
   agora?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   log?: Logger;
 }
 
 const SETE_DIAS_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Status de item de pedido na Nomus: 4/5/10 = atendido/entregue; 6/8 = cancelado/devolvido; 7 = devolvido parcialmente. */
+const STATUS_ITEM_ENCERRADO: readonly number[] = [4, 5, 6, 7, 8, 10];
+const STATUS_ITEM_CANCELADO = new Set([6, 8]);
+/** Teto de conferências por rodada (uma chamada à Nomus cada): o que sobrar fica para a rodada seguinte. */
+const MAXIMO_CONFERIDOS_POR_RODADA = 400;
 
 const semLog: Logger = { info() {}, warn() {} };
 
@@ -215,7 +223,60 @@ export class SyncService {
       if (lote.length < tamanhoPagina) break;
     }
 
+    // Varredura completa sem erro: agora dá para saber quem deixou de ser "Liberado" na Nomus.
+    try {
+      await this.encerrarQuemSaiu(vistos);
+    } catch (erro) {
+      this.log.warn(`Conferência dos pedidos que saíram de Liberado falhou: ${String(erro)}`);
+    }
+
     return { pedidosLidos: vistos.size, novos };
+  }
+
+  /**
+   * Pedido que está aberto aqui mas já não é "Liberado" na Nomus (foi atendido/baixado ou cancelado lá) ficava na tabela
+   * para sempre. Confere cada um na Nomus: com todos os itens atendidos/devolvidos vira ENCERRADO; com todos cancelados,
+   * CANCELADO. Item ainda liberado, aguardando liberação ou em outra fase: não mexe. Só anda depois de uma varredura
+   * completa e com número plausível de liberados (uma resposta parcial da Nomus nunca fecha pedido).
+   */
+  private async encerrarQuemSaiu(liberadosNaNomus: Set<number>): Promise<void> {
+    const minimo = this.opcoes.minimoLiberadosParaConferir ?? 50;
+    const { total, fora } = this.repo.abertosForaDe(liberadosNaNomus);
+    if (fora.length === 0) return;
+    if (liberadosNaNomus.size < minimo || (total >= 20 && fora.length > total * 0.7)) {
+      this.log.warn(`Conferência dos pedidos que saíram de Liberado adiada: ${liberadosNaNomus.size} liberados lidos e ${fora.length} de ${total} abertos fora da lista (resposta suspeita da Nomus).`);
+      return;
+    }
+
+    const pausa = this.opcoes.pausaEntrePaginasMs ?? 1500;
+    const encerrados = new Set(STATUS_ITEM_ENCERRADO);
+    let encerrou = 0;
+    let cancelou = 0;
+    let deixou = 0;
+    let falhou = 0;
+
+    for (const [i, p] of fora.slice(0, MAXIMO_CONFERIDOS_POR_RODADA).entries()) {
+      if (i > 0) await this.sleep(pausa);
+      let itens: NomusItemPedido[];
+      try {
+        const pedido = await this.nomus.get<NomusPedidoLista>(`/pedidos/${p.nomusId}`);
+        itens = Array.isArray(pedido?.itensPedido) ? pedido.itensPedido : [];
+      } catch {
+        falhou++;
+        continue;
+      }
+      const status = itens.map((x) => x.status);
+      if (itens.length === 0 || status.some((s) => s === undefined || !encerrados.has(s))) {
+        deixou++;
+        continue;
+      }
+      const destino = status.every((s) => STATUS_ITEM_CANCELADO.has(s as number)) ? "CANCELADO" : "ENCERRADO";
+      if (this.repo.encerrarPeloNomus(p.nomusId, destino)) {
+        if (destino === "CANCELADO") cancelou++;
+        else encerrou++;
+      }
+    }
+    this.log.info(`Pedidos que saíram de Liberado na Nomus: ${fora.length} conferidos, ${encerrou} encerrados, ${cancelou} cancelados, ${deixou} mantidos (itens em outra fase), ${falhou} sem resposta (nova tentativa na próxima rodada).`);
   }
 
   /** Busca nome/telefone dos clientes e inclui os pedidos. Devolve quantos foram incluídos. */
