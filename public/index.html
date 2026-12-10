@@ -71,12 +71,6 @@
         </div>
 
         <div class="section-heading"><span>Pedidos em aberto por mês de emissão</span><span class="detail" id="pm-info">Do mais antigo ao mais novo</span></div>
-        <div class="pm-filtros" role="group" aria-label="Filtros por mês e período de emissão">
-          <label>Mês <select id="pm-mes-filtro"><option value="">Todos os meses</option></select></label>
-          <label>Emissão de <input type="date" id="pm-de"></label>
-          <label>até <input type="date" id="pm-ate"></label>
-          <button type="button" class="pm-limpar" id="pm-limpar" hidden>Limpar filtros</button>
-        </div>
         <section class="pm-meses" id="pm-meses" aria-label="Meses"></section>
         <section class="panel pm-lista" id="pm-lista" hidden></section>
 
@@ -163,6 +157,13 @@
             </button>
             <div class="filter-chip" id="chip-filtro">Todos os pedidos</div>
           </div>
+          <div class="pm-filtros tabela-datas" role="group" aria-label="Filtros por mês e período">
+            <label>Filtrar por <select id="datas-campo"><option value="emissao">Data de emissão</option><option value="prazo">Prazo de entrega</option></select></label>
+            <label>Mês <select id="datas-mes"><option value="">Todos os meses</option></select></label>
+            <label>Período de <input type="date" id="datas-de"></label>
+            <label>até <input type="date" id="datas-ate"></label>
+            <button type="button" class="pm-limpar" id="datas-limpar" hidden>Limpar datas</button>
+          </div>
           <div class="sheet-hint">
             <span><strong>Pedido, cliente e telefone</strong> vêm da Nomus (somente leitura) · o prazo nasce com o da Nomus e pode ser ajustado aqui, assim como o restante · o <strong>prazo de produção</strong> vem do Planejamento (somente leitura)</span>
             <em>Role lateralmente para visualizar todas as colunas ↔</em>
@@ -187,7 +188,7 @@
           <div class="tablewrap">
             <table>
               <thead><tr>
-                <th><label class="selcell"><input type="checkbox" id="sel-todos" title="Selecionar todos os pedidos listados"> Pedido</label></th><th>Cliente</th><th>Telefone</th><th>Status</th><th title="Em que setor o pedido está, pelo apontamento de produção (somente leitura)">Onde está</th><th title="Data em que a ordem de produção está agendada no Planejamento (somente leitura)">Prazo de produção</th><th>Prazo de entrega</th><th>Alerta</th>
+                <th><label class="selcell"><input type="checkbox" id="sel-todos" title="Selecionar todos os pedidos listados"> Pedido</label></th><th>Cliente</th><th>Telefone</th><th title="Data de emissão do pedido na Nomus (somente leitura)">Emissão</th><th>Status</th><th title="Em que setor o pedido está, pelo apontamento de produção (somente leitura)">Onde está</th><th title="Data em que a ordem de produção está agendada no Planejamento (somente leitura)">Prazo de produção</th><th>Prazo de entrega</th><th>Alerta</th>
                 <th>Atendimento</th><th>Responsável</th><th>Plano de ação</th><th>Prazo da ação</th><th>Situação da ação</th>
               </tr></thead>
               <tbody id="linhas"></tbody>

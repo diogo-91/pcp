@@ -5,27 +5,9 @@ const NOMES_MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set'
 const dinheiro = (centavos) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const rotuloMes = (mes) => (mes === 'sem' ? 'Sem emissão' : `${NOMES_MES[Number(mes.slice(5)) - 1]}/${mes.slice(0, 4)}`);
 
-const estadoMensal = { pedidos: [], aberto: null, mes: '', de: '', ate: '' };
+const estadoMensal = { pedidos: [], aberto: null };
 
 const somar = (lista, f) => lista.reduce((t, p) => t + f(p), 0);
-
-/** Pedidos dentro do mês e do período de emissão escolhidos (datas AAAA-MM-DD comparam certo como texto). */
-function filtrados() {
-  const { mes, de, ate } = estadoMensal;
-  return estadoMensal.pedidos.filter((p) => {
-    const d = p.dataEmissao || '';
-    return (!mes || d.slice(0, 7) === mes) && (!de || d >= de) && (!ate || (d !== '' && d <= ate));
-  });
-}
-
-/** Lista de meses do filtro, a partir de tudo o que veio do servidor (não encolhe quando se filtra). */
-function renderFiltros() {
-  const meses = [...agrupar(estadoMensal.pedidos).keys()];
-  if (estadoMensal.mes && !meses.includes(estadoMensal.mes)) estadoMensal.mes = '';
-  $('pm-mes-filtro').innerHTML = '<option value="">Todos os meses</option>' + meses.map((m) => `<option value="${m}">${rotuloMes(m)}</option>`).join('');
-  $('pm-mes-filtro').value = estadoMensal.mes;
-  $('pm-limpar').hidden = !(estadoMensal.mes || estadoMensal.de || estadoMensal.ate);
-}
 
 function agrupar(pedidos) {
   const meses = new Map();
@@ -39,8 +21,7 @@ function agrupar(pedidos) {
 }
 
 function renderMeses() {
-  renderFiltros();
-  const meses = agrupar(filtrados());
+  const meses = agrupar(estadoMensal.pedidos);
   $('pm-meses').innerHTML = meses.size
     ? [...meses]
         .map(([mes, lista]) => {
@@ -51,7 +32,7 @@ function renderMeses() {
             <em>A receber ${dinheiro(saldo)}</em>${vencido > 0 ? `<em class="vencido">Vencido ${dinheiro(vencido)}</em>` : ''}</button>`;
         })
         .join('')
-    : `<p class="pm-vazio">${estadoMensal.pedidos.length ? 'Nenhum pedido com esses filtros.' : 'Nenhum pedido liberado emitido neste período.'}</p>`;
+    : '<p class="pm-vazio">Nenhum pedido liberado emitido neste período.</p>';
   renderLista(meses);
 }
 
@@ -100,24 +81,6 @@ async function carregar() {
     $('pm-info').textContent = 'Não foi possível carregar a relação mensal';
   }
 }
-
-$('pm-mes-filtro').addEventListener('change', (e) => {
-  estadoMensal.mes = e.target.value;
-  estadoMensal.aberto = estadoMensal.mes || null; // escolher um mês já mostra a relação dele
-  renderMeses();
-});
-for (const campo of ['de', 'ate']) {
-  $('pm-' + campo).addEventListener('change', (e) => {
-    estadoMensal[campo] = e.target.value;
-    renderMeses();
-  });
-}
-$('pm-limpar').addEventListener('click', () => {
-  Object.assign(estadoMensal, { mes: '', de: '', ate: '', aberto: null });
-  $('pm-de').value = '';
-  $('pm-ate').value = '';
-  renderMeses();
-});
 
 $('pm-meses').addEventListener('click', (e) => {
   const botao = e.target.closest('[data-mes]');

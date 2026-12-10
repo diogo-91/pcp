@@ -29,6 +29,7 @@ const estado = {
   sel: new Set(), // pedidos marcados para edição em massa
   filtro: 'todos',
   busca: '',
+  datas: { campo: 'emissao', mes: '', de: '', ate: '' },
   status: 'todos',
   // Pedido não finalizado com mais de 90 dias de atraso some do painel por padrão (é lixo represado, não prioridade
   // do dia a dia); `antigos` alterna pra trazê-lo de volta. `ocultosMuitoAtrasados` é sempre o total, mesmo trazido.
@@ -215,6 +216,7 @@ function linhaHtml(p) {
     <td><label class="selcell cellro"><input type="checkbox" data-sel="${p.nomusId}" aria-label="Selecionar o pedido ${esc(p.codigoPedido)}"${estado.sel.has(p.nomusId) ? ' checked' : ''}><strong>${esc(p.codigoPedido)}</strong></label></td>
     <td>${somenteLeitura(p.clienteNome, 'Sem nome')}</td>
     <td>${somenteLeitura(p.telefone, 'Sem telefone')}</td>
+    <td>${somenteLeitura(estado.emissao?.[p.nomusId] ? fmtData(estado.emissao[p.nomusId]) : '', 'Sem data')}</td>
     <td>${selectHtml(p, 'statusPcp', estado.opcoes.statusPcp, COR_STATUS, 'Status')}</td>
     <td data-celula="fabrica">${fabricaHtml(p)}</td>
     <td data-celula="producao">${producaoHtml(p)}</td>
@@ -228,12 +230,52 @@ function linhaHtml(p) {
   </tr>`;
 }
 
+/** Data do pedido usada pelos filtros de mês e período: emissão (Nomus) ou prazo de entrega. '' = não tem. */
+const dataDoFiltro = (p) => (estado.datas.campo === 'prazo' ? p.prazoEntrega : estado.emissao?.[p.nomusId]) || '';
+
+function dentroDasDatas(p) {
+  const { mes, de, ate } = estado.datas;
+  if (!mes && !de && !ate) return true;
+  const d = dataDoFiltro(p);
+  return d !== '' && (!mes || d.slice(0, 7) === mes) && (!de || d >= de) && (!ate || d <= ate);
+}
+
+const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+/** Meses que existem entre os pedidos carregados, do mais antigo ao mais novo, com a contagem de cada um. */
+function renderFiltroDatas() {
+  const contagem = new Map();
+  for (const p of estado.pedidos) {
+    const mes = dataDoFiltro(p).slice(0, 7);
+    if (mes) contagem.set(mes, (contagem.get(mes) ?? 0) + 1);
+  }
+  if (estado.datas.mes && !contagem.has(estado.datas.mes)) contagem.set(estado.datas.mes, 0);
+  const opcoes = [...contagem].sort(([a], [b]) => a.localeCompare(b))
+    .map(([mes, n]) => `<option value="${mes}">${NOMES_MES[Number(mes.slice(5)) - 1]}/${mes.slice(0, 4)} (${n})</option>`);
+  const seletor = $('datas-mes');
+  const html = '<option value="">Todos os meses</option>' + opcoes.join('');
+  // Só troca as opções quando mudam, para não fechar a lista aberta numa atualização automática.
+  if (seletor.dataset.html !== html) {
+    seletor.innerHTML = html;
+    seletor.dataset.html = html;
+  }
+  seletor.value = estado.datas.mes;
+  $('datas-limpar').hidden = !(estado.datas.mes || estado.datas.de || estado.datas.ate);
+}
+
+function limparFiltroDatas() {
+  Object.assign(estado.datas, { mes: '', de: '', ate: '' });
+  $('datas-de').value = '';
+  $('datas-ate').value = '';
+}
+
 function pedidosVisiveis() {
   const q = estado.busca.trim().toLowerCase();
   return estado.pedidos.filter(
     (p) =>
       (estado.filtro === 'todos' || p.faixa === estado.filtro) &&
       (estado.status === 'todos' || p.statusPcp === estado.status) &&
+      dentroDasDatas(p) &&
       (!q || [p.clienteNome, p.telefone, p.codigoPedido, String(p.numero), p.statusPcp, p.atendimento, p.responsavel, p.acao].some((v) => String(v ?? '').toLowerCase().includes(q)))
   );
 }
@@ -256,8 +298,9 @@ function renderTabela() {
   const wrap = document.querySelector('.tablewrap');
   const { scrollTop, scrollLeft } = wrap;
   const lista = pedidosVisiveis();
+  renderFiltroDatas();
 
-  $('linhas').innerHTML = lista.length ? lista.map(linhaHtml).join('') : `<tr><td colspan="13" class="vazio-tabela">${mensagemVazia()}</td></tr>`;
+  $('linhas').innerHTML = lista.length ? lista.map(linhaHtml).join('') : `<tr><td colspan="14" class="vazio-tabela">${mensagemVazia()}</td></tr>`;
   $('contagem').textContent = `${lista.length.toLocaleString('pt-BR')} de ${estado.pedidos.length.toLocaleString('pt-BR')} pedidos`;
   $('chip-filtro').textContent = NOMES_FILTRO[estado.filtro] || NOMES_FILTRO.todos;
   const pl = estado.planejamento;
@@ -652,6 +695,7 @@ function abrirPedidoNaTabela(id) {
   estado.busca = '';
   estado.status = 'todos';
   $('busca').value = '';
+  limparFiltroDatas();
   renderDashboard();
   renderFiltroStatus();
   renderTabela();
@@ -697,6 +741,22 @@ $('btn-problemas').addEventListener('click', () => window.PCP.problematicos?.abr
 
 $('busca').addEventListener('input', (e) => {
   estado.busca = e.target.value;
+  renderTabela();
+});
+
+$('datas-campo').addEventListener('change', (e) => {
+  estado.datas.campo = e.target.value;
+  estado.datas.mes = '';
+  renderTabela();
+});
+for (const campo of ['mes', 'de', 'ate']) {
+  $('datas-' + campo).addEventListener('change', (e) => {
+    estado.datas[campo] = e.target.value;
+    renderTabela();
+  });
+}
+$('datas-limpar').addEventListener('click', () => {
+  limparFiltroDatas();
   renderTabela();
 });
 

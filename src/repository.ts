@@ -187,6 +187,12 @@ export class PcpRepository {
     }));
   }
 
+  /** Data de emissão (AAAA-MM-DD) por pedido, lida da Nomus pelo módulo Programação. */
+  datasDeEmissao(): Record<number, string> {
+    const linhas = this.db.prepare("SELECT nomus_pedido_id AS id, data_pedido AS d FROM pcp_pedido WHERE data_pedido IS NOT NULL AND data_pedido <> ''").all() as Linha[];
+    return Object.fromEntries(linhas.map((l) => [l.id as number, l.d as string]));
+  }
+
   /** Quais destes pedidos da Nomus já estão no banco. */
   idsExistentes(nomusIds: number[]): Set<number> {
     const consulta = this.db.prepare("SELECT 1 FROM pedidos WHERE nomus_id = ?");

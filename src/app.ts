@@ -160,6 +160,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return {
       hoje,
       pedidos,
+      // Fora do objeto do pedido: assim a resposta de uma edição não apaga a data na tela.
+      emissao: repo.datasDeEmissao(),
       ocultosMuitoAtrasados: ocultos.length,
       resumo: montarResumo(pedidos),
       opcoes: {
