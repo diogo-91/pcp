@@ -71,6 +71,12 @@
         </div>
 
         <div class="section-heading"><span>Pedidos em aberto por mês de emissão</span><span class="detail" id="pm-info">Do mais antigo ao mais novo</span></div>
+        <div class="pm-filtros" role="group" aria-label="Filtros por mês e período de emissão">
+          <label>Mês <select id="pm-mes-filtro"><option value="">Todos os meses</option></select></label>
+          <label>Emissão de <input type="date" id="pm-de"></label>
+          <label>até <input type="date" id="pm-ate"></label>
+          <button type="button" class="pm-limpar" id="pm-limpar" hidden>Limpar filtros</button>
+        </div>
         <section class="pm-meses" id="pm-meses" aria-label="Meses"></section>
         <section class="panel pm-lista" id="pm-lista" hidden></section>
 
