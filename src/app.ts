@@ -3,7 +3,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { fileURLToPath } from "node:url";
 import { montarPedido, montarResumo, separarMuitoAtrasados } from "./apresentacao";
-import { ACAO_STATUS, ATENDIMENTO_OPCOES, STATUS_PCP, STATUS_PCP_FINAIS } from "./constants";
+import { ACAO_STATUS, ATENDIMENTO_OPCOES, JANELA_EMISSAO_DASHBOARD_DIAS, STATUS_PCP, STATUS_PCP_FINAIS } from "./constants";
 import { LimitadorPorJanela } from "./limite";
 import { paginaInicial } from "./pagina";
 import { registrarProgramacao } from "./programacao/http";
@@ -13,7 +13,7 @@ import type { ProblematicosService } from "./problematicos";
 import type { PlanejamentoService } from "./planejamento";
 import type { FabricaService } from "./fabrica";
 import type { RecebiveisService } from "./recebiveis";
-import { hojeEmSaoPaulo } from "./prazo";
+import { hojeEmSaoPaulo, somarDias } from "./prazo";
 import { consultarPedidoPublico } from "./publico";
 import type { PcpRepository } from "./repository";
 import type { SyncService } from "./sync";
@@ -231,7 +231,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   // Relação dos pedidos abertos por mês de emissão, com prazo e contas a receber (dashboard).
   app.get("/api/pedidos/mensal", async () => ({
-    pedidos: repo.pedidosPorEmissao(),
+    dias: JANELA_EMISSAO_DASHBOARD_DIAS,
+    pedidos: repo.pedidosPorEmissao(somarDias(hojeEmSaoPaulo(agora()), -JANELA_EMISSAO_DASHBOARD_DIAS) ?? undefined),
     recebiveis: recebiveis?.status() ?? { executando: false, ultimoSucesso: null, erro: null },
   }));
 

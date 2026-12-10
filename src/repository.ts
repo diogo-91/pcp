@@ -148,9 +148,10 @@ export class PcpRepository {
 
   /**
    * Pedidos abertos com a data de emissão e o valor (do módulo Programação, que lê os dois da Nomus) e as contas a
-   * receber. Do mais antigo ao mais novo pela emissão; sem data no fim.
+   * receber. Do mais antigo ao mais novo pela emissão. Com `desde` (AAAA-MM-DD), só os emitidos a partir dessa data:
+   * pedido sem data de emissão fica de fora, porque não dá para saber a idade dele.
    */
-  pedidosPorEmissao(): PedidoDoMes[] {
+  pedidosPorEmissao(desde?: string): PedidoDoMes[] {
     const finais = STATUS_PCP_FINAIS.map(() => "?").join(", ");
     const linhas = this.db
       .prepare(
@@ -159,10 +160,10 @@ export class PcpRepository {
            FROM pedidos p
            LEFT JOIN pcp_pedido g ON g.nomus_pedido_id = p.nomus_id
            LEFT JOIN pcp_recebivel r ON r.numero = p.numero
-          WHERE p.status_pcp NOT IN (${finais})
+          WHERE p.status_pcp NOT IN (${finais})${desde ? " AND g.data_pedido >= ?" : ""}
           ORDER BY g.data_pedido IS NULL, g.data_pedido, p.numero`
       )
-      .all(...STATUS_PCP_FINAIS) as Linha[];
+      .all(...STATUS_PCP_FINAIS, ...(desde ? [desde] : [])) as Linha[];
     return linhas.map((l) => ({
       nomusId: l.nomus_id as number,
       numero: l.numero as number,

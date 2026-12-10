@@ -17,6 +17,9 @@ export const STATUS_PCP_FINAIS: readonly string[] = ["ENCERRADO", "CANCELADO"];
 
 export const STATUS_PCP_PADRAO = "PEDIDO LIBERADO";
 
+/** A relação por mês do dashboard só mostra pedidos emitidos (cadastrados na Nomus) há no máximo estes dias. */
+export const JANELA_EMISSAO_DASHBOARD_DIAS = 90;
+
 /** Sugestões de atendimento; o campo aceita texto livre. A grafia "Aguardado programação" vem da planilha original. */
 export const ATENDIMENTO_OPCOES = [
   "Atendimento aberto",

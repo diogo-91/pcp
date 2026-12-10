@@ -16,7 +16,7 @@ function agrupar(pedidos) {
     if (!meses.has(mes)) meses.set(mes, []);
     meses.get(mes).push(p);
   }
-  // O servidor já manda do mais antigo ao mais novo, com os sem data no fim.
+  // O servidor já manda do mais antigo ao mais novo.
   return meses;
 }
 
@@ -32,7 +32,7 @@ function renderMeses() {
             <em>A receber ${dinheiro(saldo)}</em>${vencido > 0 ? `<em class="vencido">Vencido ${dinheiro(vencido)}</em>` : ''}</button>`;
         })
         .join('')
-    : '<p class="pm-vazio">Nenhum pedido em aberto.</p>';
+    : '<p class="pm-vazio">Nenhum pedido liberado emitido neste período.</p>';
   renderLista(meses);
 }
 
@@ -70,11 +70,12 @@ async function carregar() {
     const dados = await api('/api/pedidos/mensal');
     estadoMensal.pedidos = dados.pedidos;
     const r = dados.recebiveis;
+    const janela = `Liberados, emitidos nos últimos ${dados.dias} dias`;
     $('pm-info').textContent = r.erro
       ? `Recebíveis: ${r.erro}`
       : r.ultimoSucesso
-        ? `Do mais antigo ao mais novo · recebíveis lidos em ${new Date(r.ultimoSucesso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`
-        : 'Do mais antigo ao mais novo · recebíveis ainda sendo lidos';
+        ? `${janela} · recebíveis lidos em ${new Date(r.ultimoSucesso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`
+        : `${janela} · recebíveis ainda sendo lidos`;
     renderMeses();
   } catch {
     $('pm-info').textContent = 'Não foi possível carregar a relação mensal';

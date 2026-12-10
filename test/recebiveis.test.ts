@@ -63,3 +63,14 @@ test("o serviço lê só os pedidos abertos, grava, e uma falha mantém o valor 
   assert.match(servico.status().erro ?? "", /fora do ar/);
   assert.equal(repo.pedidosPorEmissao()[0].recebivel?.saldo, 1000);
 });
+
+test("relação mensal: com data de corte entram só os emitidos a partir dela; sem emissão fica de fora", () => {
+  const db = openDatabase(":memory:");
+  const repo = new PcpRepository(db);
+  repo.inserirNovos([novo(1, 100), novo(2, 200), novo(3, 300)], "2026-12-01T00:00:00Z");
+  const emitir = db.prepare("INSERT INTO pcp_pedido (nomus_pedido_id, numero_pedido, data_pedido, created_at, updated_at) VALUES (?, ?, ?, 'x', 'x')");
+  emitir.run(1, 100, "2026-09-10");
+  emitir.run(2, 200, "2026-09-11");
+  assert.deepEqual(repo.pedidosPorEmissao("2026-09-11").map((p) => p.numero), [200]);
+  assert.equal(repo.pedidosPorEmissao().length, 3);
+});
