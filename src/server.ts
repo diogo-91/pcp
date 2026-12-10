@@ -5,6 +5,7 @@ import { openDatabase } from "./db";
 import { NomusClient } from "./nomus";
 import { PlanejamentoService, montarEndpoint } from "./planejamento";
 import { FabricaService } from "./fabrica";
+import { RecebiveisService } from "./recebiveis";
 import { ExtrasService } from "./programacao/extras";
 import { importarDeArquivo } from "./programacao/importacao";
 import { ProgramacaoRepository } from "./programacao/repo";
@@ -62,6 +63,9 @@ const fabrica = new FabricaService(repo, {
   url: config.planejamentoUrl,
   log: { info: (m) => console.log(`[fabrica] ${m}`), warn: (m) => console.warn(`[fabrica] ${m}`) },
 });
+const recebiveis = new RecebiveisService(nomus, repo, {
+  log: { info: (m) => console.log(`[recebiveis] ${m}`), warn: (m) => console.warn(`[recebiveis] ${m}`) },
+});
 const planejamento = new PlanejamentoService(repo, {
   url: config.planejamentoUrl,
   log: { info: (m) => console.log(`[planejamento] ${m}`), warn: (m) => console.warn(`[planejamento] ${m}`) },
@@ -84,6 +88,7 @@ const app = await buildApp({
   sync,
   planejamento,
   fabrica,
+  recebiveis,
   programacao: progServico,
   problematicos: new ProblematicosService(db, nomus),
   extrasProgramacao: new ExtrasService(db, progServico, progRepo),
@@ -111,6 +116,9 @@ let timer: NodeJS.Timeout | undefined;
 if (config.syncEnabled) {
   setTimeout(() => void sync.executar("inicio"), 3000);
   timer = setInterval(() => void sync.executar("agendada"), config.syncIntervalMs);
+  // Contas a receber: logo após subir e a cada hora (poucas consultas, em lotes).
+  setTimeout(() => void recebiveis.executar(), 20_000);
+  setInterval(() => void recebiveis.executar(), 60 * 60_000).unref();
 }
 
 // A programação da produção não depende da Nomus (nem do SYNC_ENABLED): lê o calendário do apontamento sozinha.

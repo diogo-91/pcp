@@ -63,6 +63,31 @@ const paraPedidoRow = (l: Linha): PedidoRow => ({
   fabricaEm: (l.fabrica_em as string | null) ?? null,
 });
 
+/** Soma das parcelas a receber de um pedido (centavos). `parcelas` 0 = a Nomus não tem conta para o pedido. */
+export interface RecebivelDoPedido {
+  numero: number;
+  previsto: number;
+  recebido: number;
+  saldo: number;
+  vencido: number;
+  proximoVencimento: string | null;
+  parcelas: number;
+}
+
+/** Um pedido aberto na relação mensal do dashboard. */
+export interface PedidoDoMes {
+  nomusId: number;
+  numero: number;
+  codigoPedido: string;
+  clienteNome: string;
+  statusPcp: string;
+  /** AAAA-MM-DD ou null quando a Nomus ainda não informou. */
+  dataEmissao: string | null;
+  prazoEntrega: string | null;
+  valor: number | null;
+  recebivel: Omit<RecebivelDoPedido, "numero"> | null;
+}
+
 const paraHistorico = (l: Linha): HistoricoRow => ({
   numero: l.numero as number,
   statusPcp: l.status_pcp as string,
@@ -102,6 +127,63 @@ export class PcpRepository {
     const finais = STATUS_PCP_FINAIS.map(() => "?").join(", ");
     const r = this.db.prepare(`UPDATE pedidos SET status_pcp = ? WHERE nomus_id = ? AND status_pcp NOT IN (${finais})`).run(status, nomusId, ...STATUS_PCP_FINAIS);
     return Number(r.changes) === 1;
+  }
+
+  /** Números dos pedidos abertos (fora ENCERRADO/CANCELADO), para consultar as contas a receber. */
+  numerosAbertos(): number[] {
+    const finais = STATUS_PCP_FINAIS.map(() => "?").join(", ");
+    return (this.db.prepare(`SELECT DISTINCT numero FROM pedidos WHERE status_pcp NOT IN (${finais}) ORDER BY numero`).all(...STATUS_PCP_FINAIS) as Linha[]).map((l) => l.numero as number);
+  }
+
+  gravarRecebiveis(lista: RecebivelDoPedido[], quando: string): void {
+    const gravar = this.db.prepare(
+      `INSERT INTO pcp_recebivel (numero, previsto, recebido, saldo, vencido, proximo_vencimento, parcelas, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(numero) DO UPDATE SET previsto = excluded.previsto, recebido = excluded.recebido, saldo = excluded.saldo,
+         vencido = excluded.vencido, proximo_vencimento = excluded.proximo_vencimento, parcelas = excluded.parcelas, atualizado_em = excluded.atualizado_em`
+    );
+    inTransaction(this.db, () => {
+      for (const r of lista) gravar.run(r.numero, r.previsto, r.recebido, r.saldo, r.vencido, r.proximoVencimento, r.parcelas, quando);
+    });
+  }
+
+  /**
+   * Pedidos abertos com a data de emissão e o valor (do módulo Programação, que lê os dois da Nomus) e as contas a
+   * receber. Do mais antigo ao mais novo pela emissão; sem data no fim.
+   */
+  pedidosPorEmissao(): PedidoDoMes[] {
+    const finais = STATUS_PCP_FINAIS.map(() => "?").join(", ");
+    const linhas = this.db
+      .prepare(
+        `SELECT p.nomus_id, p.numero, p.codigo_pedido, p.cliente_nome, p.status_pcp, p.prazo_entrega,
+                g.data_pedido, g.valor_centavos, r.previsto, r.recebido, r.saldo, r.vencido, r.proximo_vencimento, r.parcelas
+           FROM pedidos p
+           LEFT JOIN pcp_pedido g ON g.nomus_pedido_id = p.nomus_id
+           LEFT JOIN pcp_recebivel r ON r.numero = p.numero
+          WHERE p.status_pcp NOT IN (${finais})
+          ORDER BY g.data_pedido IS NULL, g.data_pedido, p.numero`
+      )
+      .all(...STATUS_PCP_FINAIS) as Linha[];
+    return linhas.map((l) => ({
+      nomusId: l.nomus_id as number,
+      numero: l.numero as number,
+      codigoPedido: l.codigo_pedido as string,
+      clienteNome: l.cliente_nome as string,
+      statusPcp: l.status_pcp as string,
+      dataEmissao: (l.data_pedido as string | null) || null,
+      prazoEntrega: (l.prazo_entrega as string | null) ?? null,
+      valor: (l.valor_centavos as number | null) ?? null,
+      recebivel:
+        l.parcelas === null || l.parcelas === undefined
+          ? null
+          : {
+              previsto: l.previsto as number,
+              recebido: l.recebido as number,
+              saldo: l.saldo as number,
+              vencido: l.vencido as number,
+              proximoVencimento: (l.proximo_vencimento as string | null) ?? null,
+              parcelas: l.parcelas as number,
+            },
+    }));
   }
 
   /** Quais destes pedidos da Nomus já estão no banco. */

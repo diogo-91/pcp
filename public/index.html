@@ -70,6 +70,10 @@
           <div class="viewhead-pill">Dados da Nomus</div>
         </div>
 
+        <div class="section-heading"><span>Pedidos em aberto por mês de emissão</span><span class="detail" id="pm-info">Do mais antigo ao mais novo</span></div>
+        <section class="pm-meses" id="pm-meses" aria-label="Meses"></section>
+        <section class="panel pm-lista" id="pm-lista" hidden></section>
+
         <div class="section-heading"><span>Indicadores operacionais</span><span class="detail">Contagem por pedido</span></div>
         <section class="stats" id="stats">
           <button class="stat" data-filtro="todos"><span>Pedidos liberados</span><strong id="n-total">—</strong><small>Ainda não encerrados</small>
@@ -330,5 +334,6 @@
 <script type="module" src="/programacao.js"></script>
 <script type="module" src="/programacao-extras.js"></script>
 <script type="module" src="/problematicos.js"></script>
+<script type="module" src="/mensal.js"></script>
 </body>
 </html>

@@ -406,6 +406,19 @@ const MIGRATIONS: string[] = [
   ALTER TABLE pedidos ADD COLUMN fabrica_onde TEXT;
   ALTER TABLE pedidos ADD COLUMN fabrica_em TEXT;
   `,
+  // Contas a receber de cada pedido aberto, lidas da Nomus (derivado: reescrito a cada leitura). Valores em centavos.
+  `
+  CREATE TABLE pcp_recebivel (
+    numero             INTEGER PRIMARY KEY,
+    previsto           INTEGER NOT NULL,
+    recebido           INTEGER NOT NULL,
+    saldo              INTEGER NOT NULL,
+    vencido            INTEGER NOT NULL,
+    proximo_vencimento TEXT,
+    parcelas           INTEGER NOT NULL,
+    atualizado_em      TEXT NOT NULL
+  );
+  `,
 ];
 
 export function openDatabase(filePath: string): DatabaseSync {
