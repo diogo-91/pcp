@@ -61,6 +61,7 @@ const paraPedidoRow = (l: Linha): PedidoRow => ({
   fabricaSituacao: (l.fabrica_situacao as string | null) ?? null,
   fabricaOnde: (l.fabrica_onde as string | null) ?? null,
   fabricaEm: (l.fabrica_em as string | null) ?? null,
+  programadoPcp: (l.programado_pcp as string | null) ?? null,
 });
 
 /** Soma das parcelas a receber de um pedido (centavos). `parcelas` 0 = a Nomus não tem conta para o pedido. */
@@ -313,6 +314,37 @@ export class PcpRepository {
         }
       }
       return { gravados, status };
+    });
+  }
+
+  /** Feriados cadastrados na tela de Programação (além dos nacionais). */
+  datasDeFeriado(): Set<string> {
+    return new Set((this.db.prepare("SELECT data FROM pcp_feriado").all() as Linha[]).map((l) => l.data as string));
+  }
+
+  /**
+   * Grava o dia programado na Programação PCP (por número; com número repetido vale o mais recente) e recalcula o prazo
+   * de entrega. Quem não está programado mantém o prazo que tem. Pedido encerrado ou cancelado não é tocado.
+   */
+  aplicarProgramacaoPcp(programados: Map<number, string>, prazoDe: (dia: string) => string): { programadosAqui: number; prazos: number } {
+    const linhas = this.db.prepare("SELECT nomus_id, numero, status_pcp, prazo_entrega, programado_pcp FROM pedidos ORDER BY nomus_id").all() as Linha[];
+    const maisRecente = new Map<number, number>();
+    for (const l of linhas) maisRecente.set(l.numero as number, l.nomus_id as number);
+    const gravar = this.db.prepare("UPDATE pedidos SET programado_pcp = ?, prazo_entrega = ? WHERE nomus_id = ?");
+
+    return inTransaction(this.db, () => {
+      let programadosAqui = 0;
+      let prazos = 0;
+      for (const l of linhas) {
+        if (STATUS_PCP_FINAIS.includes(l.status_pcp as never)) continue;
+        const dia = maisRecente.get(l.numero as number) === l.nomus_id ? (programados.get(l.numero as number) ?? null) : null;
+        const atual = (l.prazo_entrega as string | null) ?? null;
+        const prazo = dia ? prazoDe(dia) : atual;
+        if (dia) programadosAqui++;
+        if (prazo !== atual) prazos++;
+        if (prazo !== atual || dia !== (l.programado_pcp ?? null)) gravar.run(dia, prazo, l.nomus_id as number);
+      }
+      return { programadosAqui, prazos };
     });
   }
 

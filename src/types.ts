@@ -52,6 +52,8 @@ export interface PedidoRow extends PedidoNomus, Tratativa {
   fabricaOnde: string | null;
   /** Quando o apontamento foi lido pela última vez para este pedido. */
   fabricaEm: string | null;
+  /** Dia em que está na Programação PCP; quando há, o prazo de entrega é esse dia + 5 dias úteis. */
+  programadoPcp: string | null;
 }
 
 /** Linha como o frontend recebe: o alerta de prazo já vem calculado pelo servidor. */

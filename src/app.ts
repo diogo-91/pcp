@@ -12,6 +12,7 @@ import { registrarProblematicos } from "./problematicos-http";
 import type { ProblematicosService } from "./problematicos";
 import type { PlanejamentoService } from "./planejamento";
 import type { FabricaService } from "./fabrica";
+import type { ProgramacaoPcpService } from "./programacao-pcp";
 import type { RecebiveisService } from "./recebiveis";
 import { hojeEmSaoPaulo, somarDias } from "./prazo";
 import { consultarPedidoPublico } from "./publico";
@@ -27,6 +28,8 @@ export interface AppDeps {
   planejamento?: PlanejamentoService;
   /** Andamento na fábrica (setor de cada pedido) pelo quadro do apontamento. Opcional. */
   fabrica?: FabricaService;
+  /** Prazo de entrega pela Programação PCP (serviço de pedidos). Opcional. */
+  programacaoPcp?: ProgramacaoPcpService;
   /** Contas a receber dos pedidos abertos (relação mensal do dashboard). Opcional. */
   recebiveis?: RecebiveisService;
   /** Módulo Programação de Produção (opcional). */
@@ -74,7 +77,7 @@ const confiarNosProxies = (hops: number) => (hops > 0 ? (_endereco: string, indi
 const hash = (valor: string) => createHash("sha256").update(valor).digest();
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const { repo, sync, planejamento, fabrica, recebiveis, accessToken } = deps;
+  const { repo, sync, planejamento, fabrica, programacaoPcp, recebiveis, accessToken } = deps;
   const agora = deps.agora ?? (() => new Date());
   const app = Fastify({ logger: deps.logger ?? false, trustProxy: confiarNosProxies(deps.trustProxyHops ?? 0) });
 
@@ -173,6 +176,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       sync: sync.status(),
       planejamento: planejamento?.status() ?? { configurado: false, ultimaTentativa: null, ultimoSucesso: null, erro: null, pedidosProgramados: 0 },
       fabrica: fabrica?.status() ?? { configurado: false, ultimaTentativa: null, ultimoSucesso: null, erro: null },
+      programacaoPcp: programacaoPcp?.status() ?? { configurado: false, ultimaTentativa: null, ultimoSucesso: null, erro: null },
     };
   });
 
@@ -258,6 +262,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const jaExecutando = sync.executando();
     if (!jaExecutando) void sync.executar("manual");
     void fabrica?.executar();
+    void programacaoPcp?.executar();
     void recebiveis?.executar();
     void planejamento?.executar(); // roda em segundo plano (~13 s): o clique também atualiza as datas de produção
     return reply.code(202).send({ executando: true, jaEstavaExecutando: jaExecutando });

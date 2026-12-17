@@ -188,6 +188,11 @@ function selectHtml(p, campo, opcoes, cores, rotulo) {
 const inputHtml = (p, campo, tipo, rotulo) =>
   `<input class="sheetcell" type="${tipo}" data-campo="${campo}" value="${esc(p[campo] ?? '')}" aria-label="${rotulo} do pedido ${esc(p.codigoPedido)}" spellcheck="false">`;
 
+// Pedido que está na Programação PCP tem o prazo calculado (dia programado + 5 dias úteis): a tela não deixa editar.
+const prazoEntregaHtml = (p) => p.programadoPcp
+  ? `<span class="cellro prazo-auto" title="Calculado pela Programação PCP: programado em ${fmtData(p.programadoPcp)} + 5 dias úteis">${esc(fmtData(p.prazoEntrega))}<small>Programado ${esc(fmtData(p.programadoPcp))}</small></span>`
+  : dataHtml(p, 'prazoEntrega', 'Prazo de entrega');
+
 const dataHtml = (p, campo, rotulo) =>
   `<div class="datecell"><input class="sheetcell" type="date" data-campo="${campo}" value="${esc(p[campo] ?? '')}" aria-label="${rotulo} do pedido ${esc(p.codigoPedido)}">
     <button type="button" class="limpar" data-limpar="${campo}" title="Limpar data" aria-label="Limpar ${rotulo} do pedido ${esc(p.codigoPedido)}">×</button></div>`;
@@ -220,7 +225,7 @@ function linhaHtml(p) {
     <td>${selectHtml(p, 'statusPcp', estado.opcoes.statusPcp, COR_STATUS, 'Status')}</td>
     <td data-celula="fabrica">${fabricaHtml(p)}</td>
     <td data-celula="producao">${producaoHtml(p)}</td>
-    <td>${dataHtml(p, 'prazoEntrega', 'Prazo de entrega')}</td>
+    <td>${prazoEntregaHtml(p)}</td>
     <td data-celula="alerta">${tagHtml(p)}</td>
     <td>${selectHtml(p, 'atendimento', estado.opcoes.atendimento, COR_ATENDIMENTO, 'Atendimento')}</td>
     <td>${inputHtml(p, 'responsavel', 'text', 'Responsável')}</td>
@@ -315,7 +320,9 @@ function renderTabela() {
           : 'Prazo de produção: ainda não lido';
   const fb = estado.fabrica;
   const textoFabrica = !fb || !fb.configurado ? '' : fb.erro ? `Onde está: falha ao ler o apontamento (${fb.erro})` : fb.ultimoSucesso ? `Onde está lido do apontamento em ${fmtHora(fb.ultimoSucesso)}` : 'Onde está: ainda não lido';
-  $('faixa-info').textContent = [estado.hoje ? `Prazos calculados em ${fmtData(estado.hoje)}` : '', textoProducao, textoFabrica].filter(Boolean).join(' · ');
+  const pp = estado.programacaoPcp;
+  const textoProgramacao = !pp ? '' : !pp.configurado ? 'Prazo de entrega: Programação PCP não conectada' : pp.erro ? `Prazo de entrega: falha ao ler a Programação PCP (${pp.erro})` : pp.ultimoSucesso ? `Programação PCP lida em ${fmtHora(pp.ultimoSucesso)}` : 'Programação PCP: ainda não lida';
+  $('faixa-info').textContent = [estado.hoje ? `Prazos calculados em ${fmtData(estado.hoje)}` : '', textoProgramacao, textoProducao, textoFabrica].filter(Boolean).join(' · ');
 
   wrap.scrollTop = scrollTop;
   wrap.scrollLeft = scrollLeft;

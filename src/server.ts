@@ -5,6 +5,7 @@ import { openDatabase } from "./db";
 import { NomusClient } from "./nomus";
 import { PlanejamentoService, montarEndpoint } from "./planejamento";
 import { FabricaService } from "./fabrica";
+import { ProgramacaoPcpService } from "./programacao-pcp";
 import { RecebiveisService } from "./recebiveis";
 import { ExtrasService } from "./programacao/extras";
 import { importarDeArquivo } from "./programacao/importacao";
@@ -63,6 +64,11 @@ const fabrica = new FabricaService(repo, {
   url: config.planejamentoUrl,
   log: { info: (m) => console.log(`[fabrica] ${m}`), warn: (m) => console.warn(`[fabrica] ${m}`) },
 });
+const programacaoPcp = new ProgramacaoPcpService(repo, {
+  url: config.pedidosPcpUrl,
+  token: config.pedidosPcpToken,
+  log: { info: (m) => console.log(`[programacao-pcp] ${m}`), warn: (m) => console.warn(`[programacao-pcp] ${m}`) },
+});
 const recebiveis = new RecebiveisService(nomus, repo, {
   log: { info: (m) => console.log(`[recebiveis] ${m}`), warn: (m) => console.warn(`[recebiveis] ${m}`) },
 });
@@ -88,6 +94,7 @@ const app = await buildApp({
   sync,
   planejamento,
   fabrica,
+  programacaoPcp,
   recebiveis,
   programacao: progServico,
   problematicos: new ProblematicosService(db, nomus),
@@ -134,7 +141,15 @@ if (fabrica.configurado()) {
   timerFabrica = setInterval(() => void fabrica.executar(), config.planejamentoIntervalMs);
 }
 
+// Prazo de entrega pela Programação PCP, na mesma cadência.
+let timerProgramacaoPcp: NodeJS.Timeout | undefined;
+if (programacaoPcp.configurado()) {
+  setTimeout(() => void programacaoPcp.executar(), 11_000);
+  timerProgramacaoPcp = setInterval(() => void programacaoPcp.executar(), config.planejamentoIntervalMs);
+}
+
 const encerrar = async () => {
+  if (timerProgramacaoPcp) clearInterval(timerProgramacaoPcp);
   if (timer) clearInterval(timer);
   if (timerPlanejamento) clearInterval(timerPlanejamento);
   if (timerFabrica) clearInterval(timerFabrica);

@@ -419,6 +419,10 @@ const MIGRATIONS: string[] = [
     atualizado_em      TEXT NOT NULL
   );
   `,
+  // Dia em que o pedido está na Programação PCP (serviço de pedidos). Com ele, o prazo de entrega é calculado.
+  `
+  ALTER TABLE pedidos ADD COLUMN programado_pcp TEXT;
+  `,
 ];
 
 export function openDatabase(filePath: string): DatabaseSync {

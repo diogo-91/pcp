@@ -30,6 +30,8 @@ export interface AppConfig {
   /** Endereço do sistema de apontamento, de onde vem a programação da produção ("Prazo de produção"). Vazio = desligado. */
   planejamentoUrl: string;
   planejamentoIntervalMs: number;
+  pedidosPcpUrl: string;
+  pedidosPcpToken: string;
   /** Dias somados ao prazo de entrega da Nomus quando um pedido novo entra na tabela. Padrão: 20. */
   entregaDiasExtra: number;
 }
@@ -72,6 +74,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     publicOrigins: (env.PUBLIC_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean),
     trustProxyHops: hopsDoProxy(env),
     planejamentoUrl: (env.PLANEJAMENTO_URL ?? "").trim(),
+    pedidosPcpUrl: (env.PEDIDOS_PCP_URL ?? "").trim(),
+    pedidosPcpToken: (env.PEDIDOS_PCP_TOKEN ?? "").trim(),
     // O calendário muda ao longo do dia (arrastar ordens); a leitura é leve e o botão "Sincronizar" força uma.
     planejamentoIntervalMs: Number(env.PLANEJAMENTO_INTERVAL_MS ?? 10 * 60 * 1000),
     entregaDiasExtra: diasExtraEntrega(env),
