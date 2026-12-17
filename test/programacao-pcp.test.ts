@@ -63,3 +63,17 @@ test("falha ou programação vazia não mexe nos prazos", async () => {
   }
   assert.equal(new ProgramacaoPcpService(repo, { url: "" }).configurado(), false);
 });
+
+test("prazo digitado à mão vale sobre a programação; limpar volta ao automático", async () => {
+  const repo = new PcpRepository(openDatabase(":memory:"));
+  repo.inserirNovos([pedido(1, 10)], agora().toISOString());
+  const servico = new ProgramacaoPcpService(repo, { url: "http://x", fetchImpl: fetchCom({ "2026-12": semana("2026-12-07", 10) }), agora });
+
+  repo.atualizarTratativa(1, { prazoEntrega: "2026-12-21" }, agora().toISOString());
+  await servico.executar();
+  assert.deepEqual([repo.buscar(1)?.prazoEntrega, repo.buscar(1)?.prazoFixo], ["2026-12-21", true]);
+
+  repo.atualizarTratativa(1, { prazoEntrega: null }, agora().toISOString());
+  await servico.executar();
+  assert.deepEqual([repo.buscar(1)?.prazoEntrega, repo.buscar(1)?.prazoFixo], ["2026-12-14", false]);
+});

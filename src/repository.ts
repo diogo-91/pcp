@@ -62,6 +62,7 @@ const paraPedidoRow = (l: Linha): PedidoRow => ({
   fabricaOnde: (l.fabrica_onde as string | null) ?? null,
   fabricaEm: (l.fabrica_em as string | null) ?? null,
   programadoPcp: (l.programado_pcp as string | null) ?? null,
+  prazoFixo: l.prazo_fixo === 1,
 });
 
 /** Soma das parcelas a receber de um pedido (centavos). `parcelas` 0 = a Nomus não tem conta para o pedido. */
@@ -242,14 +243,14 @@ export class PcpRepository {
       .prepare(
         `INSERT INTO pedidos (nomus_id, numero, codigo_pedido, cliente_id, cliente_nome, telefone, prazo_entrega,
                               primeiro_visto_em, atualizado_nomus_em,
-                              status_pcp, atendimento, responsavel, acao, prazo_acao, acao_status, atualizado_manual_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              status_pcp, atendimento, responsavel, acao, prazo_acao, acao_status, atualizado_manual_em, prazo_fixo)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(nomus_id) DO NOTHING`
       )
       .run(
         p.nomusId, p.numero, p.codigoPedido, p.clienteId, p.clienteNome, p.telefone, p.prazoEntrega,
         p.primeiroVistoEm, p.primeiroVistoEm,
-        p.statusPcp, p.atendimento, p.responsavel, p.acao, p.prazoAcao, p.acaoStatus, p.atualizadoManualEm
+        p.statusPcp, p.atendimento, p.responsavel, p.acao, p.prazoAcao, p.acaoStatus, p.atualizadoManualEm, p.prazoFixo ? 1 : 0
       );
     return Number(r.changes) === 1;
   }
@@ -327,7 +328,7 @@ export class PcpRepository {
    * de entrega. Quem não está programado mantém o prazo que tem. Pedido encerrado ou cancelado não é tocado.
    */
   aplicarProgramacaoPcp(programados: Map<number, string>, prazoDe: (dia: string) => string): { programadosAqui: number; prazos: number } {
-    const linhas = this.db.prepare("SELECT nomus_id, numero, status_pcp, prazo_entrega, programado_pcp FROM pedidos ORDER BY nomus_id").all() as Linha[];
+    const linhas = this.db.prepare("SELECT nomus_id, numero, status_pcp, prazo_entrega, programado_pcp, prazo_fixo FROM pedidos ORDER BY nomus_id").all() as Linha[];
     const maisRecente = new Map<number, number>();
     for (const l of linhas) maisRecente.set(l.numero as number, l.nomus_id as number);
     const gravar = this.db.prepare("UPDATE pedidos SET programado_pcp = ?, prazo_entrega = ? WHERE nomus_id = ?");
@@ -339,7 +340,7 @@ export class PcpRepository {
         if (STATUS_PCP_FINAIS.includes(l.status_pcp as never)) continue;
         const dia = maisRecente.get(l.numero as number) === l.nomus_id ? (programados.get(l.numero as number) ?? null) : null;
         const atual = (l.prazo_entrega as string | null) ?? null;
-        const prazo = dia ? prazoDe(dia) : atual;
+        const prazo = dia && l.prazo_fixo !== 1 ? prazoDe(dia) : atual;
         if (dia) programadosAqui++;
         if (prazo !== atual) prazos++;
         if (prazo !== atual || dia !== (l.programado_pcp ?? null)) gravar.run(dia, prazo, l.nomus_id as number);
@@ -436,6 +437,9 @@ export class PcpRepository {
       this.db
         .prepare(`UPDATE pedidos SET ${sets}, atualizado_manual_em = ? WHERE nomus_id = ?`)
         .run(...valores, agora, nomusId);
+    }
+    if ("prazoEntrega" in patch) {
+      this.db.prepare("UPDATE pedidos SET prazo_fixo = ? WHERE nomus_id = ?").run(patch.prazoEntrega ? 1 : 0, nomusId);
     }
 
     return this.buscar(nomusId);

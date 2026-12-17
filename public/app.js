@@ -188,10 +188,12 @@ function selectHtml(p, campo, opcoes, cores, rotulo) {
 const inputHtml = (p, campo, tipo, rotulo) =>
   `<input class="sheetcell" type="${tipo}" data-campo="${campo}" value="${esc(p[campo] ?? '')}" aria-label="${rotulo} do pedido ${esc(p.codigoPedido)}" spellcheck="false">`;
 
-// Pedido que está na Programação PCP tem o prazo calculado (dia programado + 5 dias úteis): a tela não deixa editar.
-const prazoEntregaHtml = (p) => p.programadoPcp
-  ? `<span class="cellro prazo-auto" title="Calculado pela Programação PCP: programado em ${fmtData(p.programadoPcp)} + 5 dias úteis">${esc(fmtData(p.prazoEntrega))}<small>Programado ${esc(fmtData(p.programadoPcp))}</small></span>`
-  : dataHtml(p, 'prazoEntrega', 'Prazo de entrega');
+// Pedido na Programação PCP tem o prazo calculado (dia programado + 5 dias úteis). Uma data digitada aqui vale sobre o
+// cálculo; limpar o campo devolve o pedido ao automático (na próxima leitura da programação).
+const prazoEntregaHtml = (p) => {
+  const nota = p.prazoFixo ? 'Ajustado à mão' : p.programadoPcp ? `Programado ${fmtData(p.programadoPcp)}` : '';
+  return dataHtml(p, 'prazoEntrega', 'Prazo de entrega') + (nota ? `<small class="prazo-nota">${esc(nota)}</small>` : '');
+};
 
 const dataHtml = (p, campo, rotulo) =>
   `<div class="datecell"><input class="sheetcell" type="date" data-campo="${campo}" value="${esc(p[campo] ?? '')}" aria-label="${rotulo} do pedido ${esc(p.codigoPedido)}">

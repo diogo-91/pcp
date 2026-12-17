@@ -423,6 +423,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pedidos ADD COLUMN programado_pcp TEXT;
   `,
+  // 1 = prazo de entrega ajustado à mão: a Programação PCP não o recalcula.
+  `
+  ALTER TABLE pedidos ADD COLUMN prazo_fixo INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDatabase(filePath: string): DatabaseSync {

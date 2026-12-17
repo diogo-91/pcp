@@ -7,6 +7,5 @@
 @media(max-width:400px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:13px 10px}.stat strong{font-size:27px}.stat-icon{width:24px;height:24px;right:7px;top:8px}.stat span:first-child{font-size:9px}.viewhead h2{font-size:22px}.topbar-right .online{font-size:9px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 
-/* Prazo de entrega calculado pela Programação PCP */
-.cellro.prazo-auto { display: flex; align-items: flex-start; justify-content: center; flex-direction: column; line-height: 1.25; white-space: nowrap; }
-.cellro.prazo-auto small { font-weight: 400; opacity: .65; }
+/* Nota sob o prazo de entrega: de onde veio a data */
+.prazo-nota { display: block; padding: 0 8px; font-size: 11px; opacity: .65; white-space: nowrap; }

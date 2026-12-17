@@ -54,6 +54,8 @@ export interface PedidoRow extends PedidoNomus, Tratativa {
   fabricaEm: string | null;
   /** Dia em que está na Programação PCP; quando há, o prazo de entrega é esse dia + 5 dias úteis. */
   programadoPcp: string | null;
+  /** Prazo de entrega ajustado à mão (vale sobre o calculado; limpar o campo volta ao automático). */
+  prazoFixo: boolean;
 }
 
 /** Linha como o frontend recebe: o alerta de prazo já vem calculado pelo servidor. */
