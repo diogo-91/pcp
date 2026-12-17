@@ -11,7 +11,7 @@ import type { ProgramacaoService } from "./programacao/service";
 import { registrarProblematicos } from "./problematicos-http";
 import type { ProblematicosService } from "./problematicos";
 import type { PlanejamentoService } from "./planejamento";
-import type { FabricaService } from "./fabrica";
+import { ONDE_CONCLUIDO, type FabricaService } from "./fabrica";
 import type { ProgramacaoPcpService } from "./programacao-pcp";
 import type { RecebiveisService } from "./recebiveis";
 import { hojeEmSaoPaulo, somarDias } from "./prazo";
@@ -154,7 +154,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get("/api/pedidos", async (request) => {
     const { finalizados, antigos } = request.query as { finalizados?: string; antigos?: string };
     const hoje = hojeEmSaoPaulo(agora());
-    const todos = repo.listar({ incluirFinalizados: finalizados === "1" }).map((row) => montarPedido(row, hoje));
+    const listados = repo.listar({ incluirFinalizados: finalizados === "1" }).map((row) => montarPedido(row, hoje));
+    // Produção concluída sai da lista (o status não muda: se o apontamento reabrir uma etapa, o pedido volta).
+    const todos = finalizados === "1" ? listados : listados.filter((p) => p.fabricaOnde !== ONDE_CONCLUIDO);
 
     // Por padrão, pedido muito atrasado (90+ dias) some do painel: ?antigos=1 traz de volta pra quem precisar.
     const { visiveis, ocultos } = separarMuitoAtrasados(todos);
@@ -166,6 +168,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       // Fora do objeto do pedido: assim a resposta de uma edição não apaga a data na tela.
       emissao: repo.datasDeEmissao(),
       ocultosMuitoAtrasados: ocultos.length,
+      ocultosConcluidos: listados.length - todos.length,
       resumo: montarResumo(pedidos),
       opcoes: {
         statusPcp: STATUS_PCP,

@@ -322,7 +322,7 @@ function renderTabela() {
   const textoFabrica = !fb || !fb.configurado ? '' : fb.erro ? `Onde está: falha ao ler o apontamento (${fb.erro})` : fb.ultimoSucesso ? `Onde está lido do apontamento em ${fmtHora(fb.ultimoSucesso)}` : 'Onde está: ainda não lido';
   const pp = estado.programacaoPcp;
   const textoProgramacao = !pp ? '' : !pp.configurado ? 'Prazo de entrega: Programação PCP não conectada' : pp.erro ? `Prazo de entrega: falha ao ler a Programação PCP (${pp.erro})` : pp.ultimoSucesso ? `Programação PCP lida em ${fmtHora(pp.ultimoSucesso)}` : 'Programação PCP: ainda não lida';
-  $('faixa-info').textContent = [estado.hoje ? `Prazos calculados em ${fmtData(estado.hoje)}` : '', textoProgramacao, textoProducao, textoFabrica].filter(Boolean).join(' · ');
+  $('faixa-info').textContent = [estado.hoje ? `Prazos calculados em ${fmtData(estado.hoje)}` : '', textoProgramacao, textoProducao, textoFabrica, estado.ocultosConcluidos ? `${estado.ocultosConcluidos} com produção concluída fora da lista` : ''].filter(Boolean).join(' · ');
 
   wrap.scrollTop = scrollTop;
   wrap.scrollLeft = scrollLeft;

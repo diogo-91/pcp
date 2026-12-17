@@ -15,6 +15,9 @@ export interface AndamentoFabrica {
   onde: string;
 }
 
+/** "Onde está" de quem teve todas as etapas apontadas: o pedido sai da lista da tela (continua no banco). */
+export const ONDE_CONCLUIDO = "Concluído";
+
 /** Ordem física do fluxo: serve para listar os setores na sequência certa. */
 const ORDEM_SETORES = ["CORTE", "CORTE/DOBRA", "CORTE/FORRO", "PINTURA", "COLAGEM", "EXPEDIÇÃO", "LOGÍSTICA"];
 
@@ -61,7 +64,7 @@ export function andamentoDoPedido(cards: Card[]): AndamentoFabrica {
   const faltam = cards.filter((c) => !chegouNaExpedicao(c));
   if (faltam.length === 0) {
     const setores = ordenarSetores(cards.filter((c) => c.status !== "CONCLUIDO").map((c) => c.coluna));
-    return { situacao: "pronto", onde: setores.length > 0 ? nomeDoSetor(setores[0]) : "Concluído" };
+    return { situacao: "pronto", onde: setores.length > 0 ? nomeDoSetor(setores[0]) : ONDE_CONCLUIDO };
   }
 
   const emAndamento = new Set(faltam.filter((c) => c.status === "EM_PRODUCAO").map((c) => c.coluna));
