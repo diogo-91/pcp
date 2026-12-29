@@ -110,6 +110,7 @@ npm run importar -- /tmp/backup.json --atualizar
 | `POST /api/sync` | Dispara a sincronização em segundo plano (202). |
 | `GET /api/sync` | Estado e histórico da última sincronização. |
 | `GET /api/publico/pedido?pedido=917` | **Consulta pública** (site dos clientes). Sem autenticação. Devolve só `{ success, pedido, status, prazo }`. Ver a seção abaixo. |
+| `POST /api/ia/mcp` | **Consulta da IA do CRM** (protocolo MCP), com código próprio (`IA_CONSULTA_TOKEN`). Só leitura: devolve número, status e prazo dos pedidos do telefone do cliente da conversa, ou de um número de pedido. |
 | `GET /api/health` | Health check (sem autenticação). |
 
 Com `ACCESS_TOKEN`, as rotas `/api/*` (exceto health) exigem o header `x-pcp-token`.

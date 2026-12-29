@@ -17,6 +17,8 @@ export interface AppConfig {
   accessTokenConsulta: string;
   /** Código que o n8n usa para consultar os avisos de cancelamento de devolução (vazio = automação desativada). */
   automacaoToken: string;
+  /** Código que a IA do CRM usa para consultar pedidos durante o atendimento (vazio = consulta desativada). */
+  consultaIaToken: string;
   /** Códigos de itensPedido[].status que a Nomus usa para "cancelado" (vazio = ainda não identificado). */
   nomusStatusCancelado: number[];
   /** Origens (sites) autorizadas a chamar a consulta pública do navegador. Vazio = qualquer uma. */
@@ -70,6 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     accessToken: env.ACCESS_TOKEN ?? "",
     accessTokenConsulta: (env.ACCESS_TOKEN_CONSULTA ?? "").trim(),
     automacaoToken: (env.AUTOMACAO_TOKEN ?? "").trim(),
+    consultaIaToken: (env.IA_CONSULTA_TOKEN ?? "").trim(),
     nomusStatusCancelado: (env.NOMUS_STATUS_CANCELADO ?? "").split(",").map((v) => Number(v.trim())).filter((n) => v_ok(n)),
     publicOrigins: (env.PUBLIC_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean),
     trustProxyHops: hopsDoProxy(env),
@@ -104,6 +107,9 @@ export function problemasDeConfiguracao(config: AppConfig, env: NodeJS.ProcessEn
   }
   if (config.automacaoToken && config.automacaoToken.length < 16) {
     problemas.push("AUTOMACAO_TOKEN muito curto: use pelo menos 16 caracteres (é a senha da automação do n8n).");
+  }
+  if (config.consultaIaToken && config.consultaIaToken.length < 16) {
+    problemas.push("IA_CONSULTA_TOKEN muito curto: use pelo menos 16 caracteres (é a senha da IA do CRM).");
   }
   if (config.accessTokenConsulta && config.accessTokenConsulta === config.accessToken) {
     problemas.push("ACCESS_TOKEN_CONSULTA igual ao ACCESS_TOKEN: use um código diferente para o perfil de consulta.");

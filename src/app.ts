@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { fileURLToPath } from "node:url";
 import { montarPedido, montarResumo, separarMuitoAtrasados } from "./apresentacao";
 import { ACAO_STATUS, ATENDIMENTO_OPCOES, JANELA_EMISSAO_DASHBOARD_DIAS, STATUS_PCP, STATUS_PCP_FINAIS } from "./constants";
+import { CAMINHO_CONSULTA_IA, registrarConsultaIa } from "./consulta-ia";
 import { LimitadorPorJanela } from "./limite";
 import { paginaInicial } from "./pagina";
 import { registrarProgramacao } from "./programacao/http";
@@ -50,6 +51,8 @@ export interface AppDeps {
   accessTokenConsulta?: string;
   /** Código da automação (n8n): protege só as rotas /api/problematicos/automacao/*. Vazio = desativada. */
   automacaoToken?: string;
+  /** Código da IA do CRM: abre só a consulta de pedidos dela (ver consulta-ia.ts). Vazio = desativada. */
+  consultaIaToken?: string;
   logger?: boolean;
   /** Relógio injetável para os testes. */
   agora?: () => Date;
@@ -92,6 +95,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (!caminho.startsWith("/api/") || caminho === "/api/health" || caminho.startsWith("/api/publico/")) return;
       // A automação tem código próprio, conferido na própria rota (o n8n não usa o código de acesso da tela).
       if (caminho.startsWith("/api/problematicos/automacao/")) return;
+      // A IA do CRM também: código próprio, conferido na rota.
+      if (caminho === CAMINHO_CONSULTA_IA) return;
 
       const recebido = request.headers["x-pcp-token"];
       if (typeof recebido === "string" && timingSafeEqual(hash(recebido), esperado)) return;
@@ -110,6 +115,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.problematicos) registrarProblematicos(app, deps.problematicos, deps.automacaoToken ?? "");
   if (deps.programacao) registrarProgramacao(app, deps.programacao, deps.sincronizarPedidoProgramacao, deps.importarPlanilhaProgramacao, deps.extrasProgramacao, deps.observacoesNomusProgramacao);
   else app.decorateRequest("perfil", "completo");
+
+  registrarConsultaIa(app, repo, deps.consultaIaToken ?? "", agora);
 
   app.get("/api/health", async () => ({ ok: true }));
 

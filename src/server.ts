@@ -106,6 +106,7 @@ const app = await buildApp({
   accessToken: config.accessToken,
   accessTokenConsulta: config.accessTokenConsulta,
   automacaoToken: config.automacaoToken,
+  consultaIaToken: config.consultaIaToken,
   logger: true,
   trustProxyHops: config.trustProxyHops,
   publico: { origens: config.publicOrigins },
