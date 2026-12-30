@@ -199,6 +199,19 @@ test/         testes (node:test)
 
 O schema do banco evolui por migrações em `src/db.ts`: para mudar, **acrescente** um item ao final da lista, nunca edite os antigos.
 
+## Avisos ao cliente: prazo e status
+
+Quando o prazo de entrega ou o status de um pedido muda, o próprio banco registra o evento (gatilhos em `src/avisos-schema.ts`), venha a mudança da tela, da edição em lote, da fábrica, da Nomus ou da Programação PCP. Depois de 30 minutos sem nova alteração, a mudança vira um aviso, que o PCP envia pelo WhatsApp do CRM. O botão **Avisos ao cliente** (Tabela de pedidos) mostra cada um, se foi enviado e por quê.
+
+O envio vem **desligado**. Para ligar, defina no servidor `AVISOS_ATIVO=true`, `CRM_URL` e `CRM_TOKEN` (chave do CRM com a permissão `mcp:write`); sem `ACCESS_TOKEN` ele não liga. Só saem mudanças feitas depois de ligar.
+
+- **Prazo:** não avisa o primeiro prazo, a primeira programação do pedido, prazo que já passou nem pedido encerrado.
+- **Status:** avisa EM PRODUÇÃO, EXPEDIÇÃO e ROTA DE ENTREGA, uma vez cada, e só quando o pedido avança.
+- **Horário:** dias úteis, das 8h às 18h. Fora disso, espera na fila.
+- **Mais de 10 pedidos mudando juntos:** ficam segurados até alguém liberar na tela.
+- **CRM fora do ar:** o aviso continua na fila e é repetido com a mesma chave, sem duplicar. Depois de 5 dias, vence.
+- **Quem pediu para não receber** (contato bloqueado no CRM) não recebe.
+
 ## Automação (n8n): aviso de cancelamento de devolução
 
 Quando uma devolução chega na etapa **Decisão = "Cliente quer cancelar mesmo"**, ela entra numa fila de avisos para o financeiro. O n8n consulta a fila de tempos em tempos, envia o WhatsApp e confirma cada envio.

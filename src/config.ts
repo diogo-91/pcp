@@ -19,6 +19,11 @@ export interface AppConfig {
   automacaoToken: string;
   /** Código que a IA do CRM usa para consultar pedidos durante o atendimento (vazio = consulta desativada). */
   consultaIaToken: string;
+  /** Liga o envio dos avisos de prazo e status ao cliente pelo CRM. Desligado, as mudanças são só registradas. */
+  avisosAtivo: boolean;
+  /** Endereço do CRM e chave de acesso dele (permissão mcp:write), usados só para enviar os avisos. */
+  crmUrl: string;
+  crmToken: string;
   /** Códigos de itensPedido[].status que a Nomus usa para "cancelado" (vazio = ainda não identificado). */
   nomusStatusCancelado: number[];
   /** Origens (sites) autorizadas a chamar a consulta pública do navegador. Vazio = qualquer uma. */
@@ -73,6 +78,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     accessTokenConsulta: (env.ACCESS_TOKEN_CONSULTA ?? "").trim(),
     automacaoToken: (env.AUTOMACAO_TOKEN ?? "").trim(),
     consultaIaToken: (env.IA_CONSULTA_TOKEN ?? "").trim(),
+    avisosAtivo: (env.AVISOS_ATIVO ?? "").trim() === "true",
+    crmUrl: (env.CRM_URL ?? "").trim(),
+    crmToken: (env.CRM_TOKEN ?? "").trim(),
     nomusStatusCancelado: (env.NOMUS_STATUS_CANCELADO ?? "").split(",").map((v) => Number(v.trim())).filter((n) => v_ok(n)),
     publicOrigins: (env.PUBLIC_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean),
     trustProxyHops: hopsDoProxy(env),

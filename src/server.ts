@@ -1,5 +1,8 @@
 import { dirname, join } from "node:path";
 import { buildApp } from "./app";
+import { AvisosService } from "./avisos";
+import { CrmMensagens } from "./avisos-crm";
+import { AvisosRepo } from "./avisos-repo";
 import { loadConfigFromEnvFile, problemasDeConfiguracao } from "./config";
 import { openDatabase } from "./db";
 import { NomusClient } from "./nomus";
@@ -76,6 +79,11 @@ const planejamento = new PlanejamentoService(repo, {
   url: config.planejamentoUrl,
   log: { info: (m) => console.log(`[planejamento] ${m}`), warn: (m) => console.warn(`[planejamento] ${m}`) },
 });
+const avisos = new AvisosService(repo, new AvisosRepo(db), new CrmMensagens({ url: config.crmUrl, token: config.crmToken }), {
+  ativo: config.avisosAtivo,
+  protegido: config.accessToken !== "",
+  log: { info: (m) => console.log(`[avisos] ${m}`), warn: (m) => console.warn(`[avisos] ${m}`) },
+});
 const obsEstado: { executando: boolean; ultimo: unknown } = { executando: false, ultimo: null };
 const observacoesNomusProgramacao = (iniciar: boolean) => {
   if (iniciar && !obsEstado.executando) {
@@ -98,6 +106,7 @@ const app = await buildApp({
   recebiveis,
   programacao: progServico,
   problematicos: new ProblematicosService(db, nomus),
+  avisos,
   extrasProgramacao: new ExtrasService(db, progServico, progRepo),
   observacoesNomusProgramacao,
   sincronizarPedidoProgramacao: (id) => progSync.sincronizarPedido(id),
@@ -118,7 +127,8 @@ console.log(`\nPCP & Entrega em http://localhost:${config.port}`);
 console.log(`Banco : ${config.databaseFile}`);
 console.log(`Nomus : ${config.nomusBaseUrl || "(NOMUS_BASE_URL não configurada)"} | token ${config.nomusToken ? "ok" : "AUSENTE"}`);
 console.log(`Acesso: ${config.accessToken ? "protegido por ACCESS_TOKEN" : "SEM proteção (defina ACCESS_TOKEN em produção)"}`);
-console.log(`Planej: ${planejamento.configurado() ? config.planejamentoUrl : "(PLANEJAMENTO_URL não configurada: sem prazo de produção)"}\n`);
+console.log(`Planej: ${planejamento.configurado() ? config.planejamentoUrl : "(PLANEJAMENTO_URL não configurada: sem prazo de produção)"}`);
+console.log(`Avisos: ${avisos.porQueDesligado() ?? "envio LIGADO pelo CRM"}\n`);
 
 let timer: NodeJS.Timeout | undefined;
 if (config.syncEnabled) {
@@ -149,7 +159,11 @@ if (programacaoPcp.configurado()) {
   timerProgramacaoPcp = setInterval(() => void programacaoPcp.executar(), config.planejamentoIntervalMs);
 }
 
+// Avisos de prazo e status: a mudança já está no banco; a rodada só confere o que assentou e envia, se estiver ligado.
+const timerAvisos = setInterval(() => void avisos.executar(), 60_000);
+
 const encerrar = async () => {
+  clearInterval(timerAvisos);
   if (timerProgramacaoPcp) clearInterval(timerProgramacaoPcp);
   if (timer) clearInterval(timer);
   if (timerPlanejamento) clearInterval(timerPlanejamento);

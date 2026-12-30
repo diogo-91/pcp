@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { MIGRACAO_AVISOS } from "./avisos-schema";
 import { ACAO_STATUS_PADRAO, STATUS_PCP_PADRAO } from "./constants";
 
 /**
@@ -427,6 +428,8 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pedidos ADD COLUMN prazo_fixo INTEGER NOT NULL DEFAULT 0;
   `,
+  // Eventos de prazo e de status, gravados por gatilhos, e os avisos ao cliente que saem deles.
+  MIGRACAO_AVISOS,
 ];
 
 export function openDatabase(filePath: string): DatabaseSync {

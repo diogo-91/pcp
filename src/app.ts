@@ -7,6 +7,8 @@ import { ACAO_STATUS, ATENDIMENTO_OPCOES, JANELA_EMISSAO_DASHBOARD_DIAS, STATUS_
 import { CAMINHO_CONSULTA_IA, registrarConsultaIa } from "./consulta-ia";
 import { LimitadorPorJanela } from "./limite";
 import { paginaInicial } from "./pagina";
+import type { AvisosService } from "./avisos";
+import { registrarAvisos } from "./avisos-http";
 import { registrarProgramacao } from "./programacao/http";
 import type { ProgramacaoService } from "./programacao/service";
 import { registrarProblematicos } from "./problematicos-http";
@@ -45,6 +47,8 @@ export interface AppDeps {
   observacoesNomusProgramacao?: (iniciar: boolean) => unknown;
   /** Botão "Pedidos Problemáticos": pedidos urgentes, devoluções e clientes/defeitos. */
   problematicos?: ProblematicosService;
+  /** Avisos de prazo e status ao cliente (tela "Avisos ao cliente"). Opcional. */
+  avisos?: AvisosService;
   /** Vazio = sem autenticação (uso local). */
   accessToken: string;
   /** Segundo código, de perfil "consulta": só lê a Programação, sem telefone de clientes e sem editar. Vazio = não existe. */
@@ -116,6 +120,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.programacao) registrarProgramacao(app, deps.programacao, deps.sincronizarPedidoProgramacao, deps.importarPlanilhaProgramacao, deps.extrasProgramacao, deps.observacoesNomusProgramacao);
   else app.decorateRequest("perfil", "completo");
 
+  if (deps.avisos) registrarAvisos(app, deps.avisos);
   registrarConsultaIa(app, repo, deps.consultaIaToken ?? "", agora);
 
   app.get("/api/health", async () => ({ ok: true }));
