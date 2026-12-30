@@ -17,6 +17,7 @@ export interface AndamentoFabrica {
 
 /** "Onde está" de quem teve todas as etapas apontadas: o pedido sai da lista da tela (continua no banco). */
 export const ONDE_CONCLUIDO = "Concluído";
+export const ONDE_ENTREGUE = "Entregue";
 
 /** Ordem física do fluxo: serve para listar os setores na sequência certa. */
 const ORDEM_SETORES = ["CORTE", "CORTE/DOBRA", "CORTE/FORRO", "PINTURA", "COLAGEM", "EXPEDIÇÃO", "LOGÍSTICA"];
@@ -107,6 +108,25 @@ export function lerKanban(corpo: unknown): Map<number, AndamentoFabrica> {
 }
 
 /**
+ * Entregas lançadas no apontamento (GET /api/entregas), por número de pedido. O quadro só sabe do que foi apontado:
+ * pedido entregue sem apontamento continuaria como "Não iniciado". Quem está produzindo fica como no quadro, porque a
+ * entrega pode ser parcial.
+ */
+export function aplicarEntregas(andamento: Map<number, AndamentoFabrica>, corpo: unknown): number {
+  let aplicadas = 0;
+  const vistos = new Set<number>();
+  for (const bruto of Array.isArray(corpo) ? corpo : []) {
+    const digitos = texto((bruto as { pedido?: unknown } | null)?.pedido).replace(/\D/g, "");
+    const numero = digitos !== "" && digitos.length <= 9 ? Number(digitos) : 0;
+    if (!numero || vistos.has(numero) || andamento.get(numero)?.situacao === "produzindo") continue;
+    vistos.add(numero);
+    andamento.set(numero, { situacao: "pronto", onde: ONDE_ENTREGUE });
+    aplicadas++;
+  }
+  return aplicadas;
+}
+
+/**
  * Novo status do PCP quando a fábrica avança, ou null para deixar como está. Só anda para frente e só mexe em
  * "Pedido liberado" e "Em produção": Aguardando medida, Expedição, Rota de entrega, Encerrado e Cancelado são decisão
  * de quem acompanha o pedido.
@@ -190,26 +210,27 @@ export class FabricaService {
   private async ler(): Promise<void> {
     this.ultimaTentativa = this.agora().toISOString();
     try {
-      const andamento = lerKanban(await this.buscar());
+      const andamento = lerKanban(await this.buscar(this.endpoint as string));
       // Quadro vazio com pedidos já conhecidos = apontamento fora do ar ou lendo arquivo vazio: não apaga nada.
       if (andamento.size === 0 && this.repo.contarComAndamentoFabrica() > 0) {
         throw new Error("O quadro do apontamento veio sem pedidos. Nada foi alterado.");
       }
+      const entregues = aplicarEntregas(andamento, await this.buscar((this.endpoint as string).replace(/\/api\/kanban\?etapas=1$/, "/api/entregas")));
       const { gravados, status } = this.repo.aplicarFabrica(andamento, this.agora().toISOString(), statusPelaFabrica);
       this.ultimoSucesso = this.agora().toISOString();
       this.erro = null;
-      this.log.info(`Fábrica: ${andamento.size} pedidos no quadro, ${gravados} mudaram de setor, ${status} tiveram o status adiantado.`);
+      this.log.info(`Fábrica: ${andamento.size} pedidos no quadro ou entregues (${entregues} entregues), ${gravados} mudaram de setor, ${status} tiveram o status adiantado.`);
     } catch (erro) {
       this.erro = (erro instanceof Error ? erro.message : String(erro)).slice(0, 300);
       this.log.warn(`Fábrica: falhou (${this.erro}); mantendo o andamento anterior.`);
     }
   }
 
-  private async buscar(): Promise<unknown> {
+  private async buscar(endereco: string): Promise<unknown> {
     const controle = new AbortController();
     const timer = setTimeout(() => controle.abort(), this.timeoutMs);
     try {
-      const resposta = await this.fetchImpl(this.endpoint as string, { headers: { Accept: "application/json" }, signal: controle.signal });
+      const resposta = await this.fetchImpl(endereco, { headers: { Accept: "application/json" }, signal: controle.signal });
       if (!resposta.ok) throw new Error(`O quadro do apontamento respondeu HTTP ${resposta.status}.`);
       const corpo = await resposta.text();
       try {

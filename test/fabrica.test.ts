@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase } from "../src/db";
-import { FabricaService, andamentoDoPedido, lerKanban, montarEnderecoKanban, statusPelaFabrica } from "../src/fabrica";
+import { FabricaService, aplicarEntregas, andamentoDoPedido, lerKanban, montarEnderecoKanban, statusPelaFabrica } from "../src/fabrica";
 import { PcpRepository } from "../src/repository";
 import type { PedidoNomus } from "../src/types";
 
@@ -126,4 +126,13 @@ test("sem endereço o serviço fica desligado", async () => {
   assert.equal(servico.configurado(), false);
   await servico.executar();
   assert.equal(servico.status().ultimoSucesso, null);
+});
+
+test("pedido lançado nas entregas fica como entregue; quem ainda está produzindo não", () => {
+  const andamento = lerKanban(quadro([card("PD 00020", "PINTURA", "EM_PRODUCAO")], [card("PD 00021", "CORTE", "AGUARDANDO")]));
+  assert.equal(aplicarEntregas(andamento, [{ pedido: "PD 00020" }, { pedido: "PD 00021" }, { pedido: "PD 00022" }, { pedido: "PD 00022" }, {}]), 2);
+  assert.equal(andamento.get(20)?.situacao, "produzindo");
+  assert.deepEqual(andamento.get(21), { situacao: "pronto", onde: "Entregue" });
+  assert.deepEqual(andamento.get(22), { situacao: "pronto", onde: "Entregue" });
+  assert.equal(aplicarEntregas(andamento, { erro: "x" }), 0);
 });
